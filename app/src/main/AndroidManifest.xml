@@ -22,7 +22,7 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
-            <!-- Share a route link or a GPX/FIT file from Suunto (or any app) to Trail Planner -->
+            <!-- Share a route link or a GPX/FIT file from Suunto (or any app) to Trippin' in the Trees -->
             <intent-filter android:label="@string/import_label">
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />

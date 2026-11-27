@@ -1,7 +1,11 @@
-# Trail Planner beta v0.261118 (Android)
+# Trippin' in the Trees beta v0.261119 (Android)
 
 Plan multi-day hikes from your Suunto routes: campsites, daily distance, climbing and time,
 your own pace, and a PDF for your emergency contact.
+
+## What's new in 0.261119
+
+- Renamed to Trippin' in the Trees, with the patch as the app icon, page logo and PDF logo (art/trippin-in-the-trees-logo.png).
 
 ## What's new in 0.261118
 
@@ -41,18 +45,18 @@ your own pace, and a PDF for your emergency contact.
 3. On your phone: **Settings > About phone**, tap **Build number** 7 times to turn on Developer options.
    Then **Settings > System > Developer options > USB debugging** on.
 4. Plug the phone in, accept the prompt on the phone, pick it in the device list at the top of
-   Android Studio, and press **Run** (the green triangle). Trail Planner installs and opens.
+   Android Studio, and press **Run** (the green triangle). Trippin' in the Trees installs and opens.
 
 No cable? Use **Build > Build App Bundle(s) / APK(s) > Build APK(s)**, then copy
 `app/build/outputs/apk/debug/app-debug.apk` to the phone and open it (allow "install unknown apps").
 
 ## Getting routes in
 
-- **From the Suunto app:** open your route, tap **Share**, and pick **Trail Planner**.
+- **From the Suunto app:** open your route, tap **Share**, and pick **Trippin' in the Trees**.
   If Suunto shares a link, the app fetches the route from it. If that fails, open the link,
-  download the GPX, and share or open the file with Trail Planner.
+  download the GPX, and share or open the file with Trippin' in the Trees.
 - **From a link:** tap **From link** at the top and paste it.
-- **From a file:** **Import route**, or open any GPX/FIT file and choose Trail Planner.
+- **From a file:** **Import route**, or open any GPX/FIT file and choose Trippin' in the Trees.
 
 ## Out-and-back trips
 
@@ -64,7 +68,7 @@ day, so you finish at the same trailhead. The far end becomes the campsite; the 
 
 - **Save** (top of the screen) keeps the trip in **My trips** on the phone. After that, changes save automatically.
 - **My trips** lists saved trips: open, share or delete them, start a new trip, or open the sample.
-- **Share trip** sends a `.trailplan.json` file to someone with Trail Planner. They open it (or share it to
+- **Share trip** sends a `.trailplan.json` file to someone with Trippin' in the Trees. They open it (or share it to
   the app) and it lands in their My trips. Your pace and emergency contact details are not included.
 - **Export PDF** opens Android's share menu to text or email the plan to your emergency contact.
 
@@ -96,5 +100,5 @@ Map data © OpenStreetMap contributors, SRTM; map style © OpenTopoMap (CC-BY-SA
 ## Updating the planner
 
 The whole planner is one file: `app/src/main/assets/index.html`. Replace it and press Run again.
-Version is set in `app/build.gradle` (`versionName '0.261118'`, `versionCode 261118`);
+Version is set in `app/build.gradle` (`versionName '0.261119'`, `versionCode 261119`);
 raise both for each new beta.
