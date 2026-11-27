@@ -223,7 +223,7 @@ input[type=range]{border:0;padding:0;accent-color:var(--blaze);background:none}
   <div class="wpl" id="wplist"></div>
   <div class="opts"><button class="pri" id="wpok">Use ticked as campsites</button><button id="wpnone">None are campsites</button></div>
 </div></div>
-<footer class="band" style="padding-block:18px;color:var(--mut);font-size:13px"><div class="wrap">Trail Planner · beta v0.261106 · Times and distances are estimates. Always carry a map and tell someone your plan.</div></footer>
+<footer class="band" style="padding-block:18px;color:var(--mut);font-size:13px"><div class="wrap">Trail Planner · beta v0.261107 · Times and distances are estimates. Always carry a map and tell someone your plan.</div></footer>
 <div class="toast" id="toast" role="status"></div>
 
 <script src="jspdf.umd.min.js" onerror="this.remove()"></script>
@@ -433,9 +433,9 @@ function drawMap(){
   let h='<g id="mv">',gridStep=0;
   if(topoOn)h+=tilesSvg(W,H);else{const g=gridSvg(W,H);if(g){h+=g.h;gridStep=g.step}}
   const halo=topoOn?'#fff':'var(--bg)';
-  const dd=days(),st=Math.max(1,Math.floor(xy.length/3000));
+  const dd=days(),st=Math.max(1,Math.floor(xy.length/3000));let retAt=1e12;{let n=0;for(const l of S.legs){if(l.ret){retAt=n;break}n+=l.track.length}}
   dd.forEach((d,i)=>{const pts=[];for(let j=d.from.idx;j<=d.to.idx;j+=st)pts.push(xy[j][0].toFixed(1)+','+xy[j][1].toFixed(1));pts.push(xy[d.to.idx][0].toFixed(1)+','+xy[d.to.idx][1].toFixed(1));const p=pts.join(' ');
-    h+=`<polyline points="${p}" fill="none" stroke="${halo}" stroke-width="8" stroke-linejoin="round" stroke-linecap="round" opacity=".9"/><polyline points="${p}" fill="none" stroke="${COLORS[i%COLORS.length]}" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>`});
+    const rt=d.from.idx>=retAt-1;h+=rt?`<polyline points="${p}" fill="none" stroke="${COLORS[i%COLORS.length]}" stroke-width="3" stroke-dasharray="2 7" stroke-linecap="round" stroke-linejoin="round"/>`:`<polyline points="${p}" fill="none" stroke="${halo}" stroke-width="8" stroke-linejoin="round" stroke-linecap="round" opacity=".9"/><polyline points="${p}" fill="none" stroke="${COLORS[i%COLORS.length]}" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>`});
   const [sx,sy]=xy[0],[ex,ey]=xy[xy.length-1];
   const lbl=(x,y,t,sz=13,fw=600,fill='var(--ink)')=>`<text x="${x}" y="${y}" text-anchor="middle" font-size="${sz}" font-weight="${fw}" fill="${fill}" paint-order="stroke" stroke="${halo}" stroke-width="4">${t}</text>`;
   h+=`<circle cx="${sx}" cy="${sy}" r="9" fill="#14352d" stroke="#fff" stroke-width="2"/>`+lbl(sx,sy-14,esc(thName('start')));
@@ -501,9 +501,15 @@ function drawProf(){
 function drawLegs(){
   const el=$('legs');if(!S.legs.length){el.innerHTML='<p class="note">No routes yet.</p>';return}
   el.innerHTML=S.legs.map((l,i)=>{const prev=S.legs[i-1],gap=prev?hav(prev.track[prev.track.length-1],l.track[0]):0;
-    return`<div class="leg"><i style="background:${COLORS[i%COLORS.length]}"></i><div><b>Day ${i+1} · ${esc(l.name)}</b><span class="note">${fd(legLen(l))}${gap>250?' · starts '+fd(gap)+' from where Day '+i+' ends':''}</span></div><div class="acts">${i?`<button class="x" data-up="${i}" aria-label="Move day ${i+1} earlier">Earlier</button>`:''}${S.legs.length>1?`<button class="x" data-rm="${i}" aria-label="Remove day ${i+1} route">Remove</button>`:''}</div></div>`}).join('');
+    return`<div class="leg"><i style="background:${COLORS[i%COLORS.length]}"></i><div><b>Day ${i+1} · ${esc(l.name)}</b><span class="note">${fd(legLen(l))}${gap>250?' · starts '+fd(gap)+' from where Day '+i+' ends':''}</span></div><div class="acts">${i&&!l.ret?`<button class="x" data-up="${i}" aria-label="Move day ${i+1} earlier">Earlier</button>`:''}${S.legs.length>1?`<button class="x" data-rm="${i}" aria-label="Remove day ${i+1} route">Remove</button>`:''}</div></div>`}).join('')+
+    (S.legs.length&&!S.legs[S.legs.length-1].ret&&!isLoop()?'<div class="btns" style="margin-top:8px"><button id="oab">Out and back: return the same way</button></div><p class="note" style="margin:4px 0 0">Adds the same trail in reverse as the next day, back to your trailhead. The far end becomes your campsite. The return shows as a dotted line on the map.</p>':'');
 }
-$('legs').addEventListener('click',e=>{const u=e.target.dataset.up,r=e.target.dataset.rm;
+function outAndBack(){if(!S.legs.length)return;const pts=S.legs.flatMap(l=>l.track),dn=days().length;
+  S.surf=S.surf||{};const last=S.legs[S.legs.length-1];if(!last.camp)last.camp=S.legs.length===1?'Turnaround camp':'';
+  S.legs.push({id:Date.now(),name:'Return the same way',track:pts.map(p=>({...p})).reverse(),ret:true});
+  rebuild();const nd=days().length;for(let i=dn;i<nd;i++)if(S.surf[i]==null&&S.surf[nd-1-i]!=null)S.surf[i]=S.surf[nd-1-i];
+  cur=null;save();all();toast('Day '+S.legs.length+' added: the same trail back to the trailhead')}
+$('legs').addEventListener('click',e=>{if(e.target.id==='oab'){outAndBack();return}const u=e.target.dataset.up,r=e.target.dataset.rm;
   if(u){const i=+u;[S.legs[i-1],S.legs[i]]=[S.legs[i],S.legs[i-1]];rebuild();save();all();toast('Moved to Day '+i)}
   if(r!=null){S.legs.splice(+r,1);rebuild();save();all();toast('Day route removed')}});
 function drawSide(){
@@ -619,7 +625,7 @@ async function importFile(f){try{if(/\.json$/i.test(f.name)||f.size<30e6){const 
   catch(err){toast('Could not read a track from that file')}}
 function openChoose(){const p=pending,n=S.legs.length;let d=0;for(let i=1;i<p.tr.length;i++)d+=hav(p.tr[i-1],p.tr[i]);
   $('chtxt').textContent=p.nm+' · '+fd(d)+(p.tr.some(q=>q.ele!=null)?'':' · no elevation in file');
-  $('chopts').innerHTML=`<button class="pri" data-pl="add">Add as Day ${n+1}</button>`+S.legs.map((l,i)=>`<button data-pl="${i}">Replace Day ${i+1} · ${esc(l.name)}</button>`).join('')+`<button data-pl="new">Start a new trip with this route</button><button data-pl="cancel">Cancel</button>`;
+  $('chopts').innerHTML=`<button class="pri" data-pl="add">Add as Day ${n+1}</button>`+S.legs.map((l,i)=>`<button data-pl="${i}">Replace Day ${i+1} · ${esc(l.name)}</button>`).join('')+`<button data-pl="new">Start a new trip with this route</button><button data-pl="oab">New out-and-back trip: in, camp at the far end, back the same way</button><button data-pl="cancel">Cancel</button>`;
   $('choose').classList.add('on');$('chopts').querySelector('button').focus()}
 const closeChoose=()=>{$('choose').classList.remove('on');pending=null};
 $('chopts').addEventListener('click',e=>{const v=e.target.closest('button')?.dataset.pl;if(v==null)return;if(v!=='cancel')place(v);closeChoose()});
@@ -628,6 +634,7 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('choose').classLi
 function place(v){const p=pending;if(!p)return;const leg={id:Date.now(),name:p.nm,track:p.tr};let msg;
   if(v==='new'){stash();delete S.id;S.surf={};S.legs=[leg];S.camps=[];S.pois=[];S.th={};S.name=p.nm;msg='Route loaded as Day 1'}
   else if(v==='add'){S.legs.push(leg);msg='Added as Day '+S.legs.length}
+  else if(v==='oab'){stash();delete S.id;S.surf={};S.legs=[leg];S.camps=[];S.pois=[];S.th={};S.name=p.nm;rebuild();outAndBack();msg='Out-and-back trip: 2 days, 1 night'}
   else{const i=+v;leg.camp=S.legs[i].camp;S.legs[i]=leg;msg='Day '+(i+1)+' replaced'}
   rebuild();cur=null;$('cursor').classList.remove('on');save();all();toast(msg+(p.tr.some(q=>q.ele!=null)?'':' (no elevation in file)'));
   if(p.wpts.length)openWps(leg,p.wpts)}
@@ -701,7 +708,8 @@ function makePDF(topoImg){
   doc.setDrawColor(220,226,223);doc.setLineWidth(.6);doc.rect(M,y,mw,mh);
   if(topoImg){doc.setLineCap('round');doc.setLineJoin('round');dd.forEach((d)=>{doc.setDrawColor(255,255,255);doc.setLineWidth(4.2);const st=Math.max(1,Math.floor((d.to.idx-d.from.idx)/400));let prev=P(t[d.from.idx].lat,t[d.from.idx].lon);for(let j=d.from.idx+st;j<=d.to.idx+st-1;j+=st){const q=P(t[Math.min(j,d.to.idx)].lat,t[Math.min(j,d.to.idx)].lon);doc.line(prev[0],prev[1],q[0],q[1]);prev=q}})}
   doc.setLineCap('round');doc.setLineJoin('round');
-  dd.forEach((d,i)=>{doc.setDrawColor(...hex(COLORS[i%COLORS.length]));doc.setLineWidth(2.2);const st=Math.max(1,Math.floor((d.to.idx-d.from.idx)/400));let prev=P(t[d.from.idx].lat,t[d.from.idx].lon);for(let j=d.from.idx+st;j<=d.to.idx+st-1;j+=st){const q=P(t[Math.min(j,d.to.idx)].lat,t[Math.min(j,d.to.idx)].lon);doc.line(prev[0],prev[1],q[0],q[1]);prev=q}});
+  let rA=1e12;{let n=0;for(const l of S.legs){if(l.ret){rA=n;break}n+=l.track.length}}
+  dd.forEach((d,i)=>{const rt=d.from.idx>=rA-1;doc.setDrawColor(...hex(COLORS[i%COLORS.length]));doc.setLineWidth(rt?1.4:2.2);if(rt&&doc.setLineDashPattern)doc.setLineDashPattern([1.5,3.5],0);const st=Math.max(1,Math.floor((d.to.idx-d.from.idx)/400));let prev=P(t[d.from.idx].lat,t[d.from.idx].lon);for(let j=d.from.idx+st;j<=d.to.idx+st-1;j+=st){const q=P(t[Math.min(j,d.to.idx)].lat,t[Math.min(j,d.to.idx)].lon);doc.line(prev[0],prev[1],q[0],q[1]);prev=q}});if(doc.setLineDashPattern)doc.setLineDashPattern([],0);
   const[sx,sy]=P(t[0].lat,t[0].lon);doc.setFillColor(20,53,45);doc.circle(sx,sy,4,'F');txt(thName('start'),sx+6,sy-5,{s:8,b:1});if(!isLoop()){const[fx,fy]=P(t[t.length-1].lat,t[t.length-1].lon);doc.rect(fx-3.5,fy-3.5,7,7,'F');txt(thName('end'),fx+6,fy+10,{s:8,b:1})}
   [...S.camps].sort((a,b)=>a.idx-b.idx).forEach((c,i)=>{const[cx,cy]=P(c.lat,c.lon);doc.setFillColor(...hex(COLORS[i%COLORS.length]));doc.triangle(cx,cy-7,cx+6,cy+4,cx-6,cy+4,'F');txt(String(i+1),cx+8,cy+3,{s:8,b:1})});
   txt('N',M+mw-24,y+14,{s:9,b:1});
@@ -736,7 +744,7 @@ async function give(name,data){if(NB){try{const blob=data instanceof Blob?data:n
   if(!dl){$('pdfnote').textContent='Saving files is not available in this view. Open the page on claude.ai in a browser.';return}
   try{await dl.save({filename:name,data});toast('Saved '+name)}catch(e){if(e&&e.code==='declined')return;if(e&&e.code==='host_unavailable')$('pdfnote').textContent='This app can\'t save files. Open the page in a browser or on a computer.';else toast('Could not save the file')}}
 $('pdf').onclick=async()=>{if(!S.track.length)return toast('Load a route first');if(!window.jspdf)return toast('PDF library did not load; check your connection');const b=$('pdf');b.disabled=true;if(topoOn)toast('Preparing the map…');try{const ti=await topoForPdf();give(slug()+'-trip-plan.pdf',makePDF(ti))}finally{b.disabled=false}};
-$('sharetrip').onclick=()=>{if(!S.track.length)return toast('Nothing to share yet');const t=tripData();t.f={start:S.f.start||'',buf:S.f.buf,otime:S.f.otime,notes:S.f.notes||''};delete t.id;give(slug()+'.trailplan.json',JSON.stringify({trailplanner:1,version:'0.261106',trip:t}))};
+$('sharetrip').onclick=()=>{if(!S.track.length)return toast('Nothing to share yet');const t=tripData();t.f={start:S.f.start||'',buf:S.f.buf,otime:S.f.otime,notes:S.f.notes||''};delete t.id;give(slug()+'.trailplan.json',JSON.stringify({trailplanner:1,version:'0.261107',trip:t}))};
 
 const LIB={db:null,ls:false,
   open(){if(this.db)return Promise.resolve(this.db);return new Promise((ok,no)=>{try{const r=indexedDB.open('trailplanner',1);r.onupgradeneeded=()=>r.result.createObjectStore('trips',{keyPath:'id'});r.onsuccess=()=>{this.db=r.result;ok(this.db)};r.onerror=()=>no(r.error)}catch(e){no(e)}})},
@@ -760,7 +768,7 @@ $('trips').addEventListener('click',async e=>{const b=e.target.closest('button')
   if(b.id==='tsavecur'){await saveTrip();openTrips();return}
   const all=async()=>{try{return await LIB.all()}catch(err){return[]}};
   if(b.dataset.topen){const r=(await all()).find(x=>x.id===b.dataset.topen);if(!r)return;if(r.id!==S.id)stash();load({...r.data,id:r.id});save();$('trips').classList.remove('on');toast('Opened '+r.name)}
-  if(b.dataset.tshare){const r=(await all()).find(x=>x.id===b.dataset.tshare);if(!r)return;const t=JSON.parse(JSON.stringify(r.data));const f=t.f||{};t.f={start:f.start||'',buf:f.buf,otime:f.otime,notes:f.notes||''};delete t.id;give((r.name||'trip').replace(/[^\w-]+/g,'-').toLowerCase()+'.trailplan.json',JSON.stringify({trailplanner:1,version:'0.261106',trip:t}))}
+  if(b.dataset.tshare){const r=(await all()).find(x=>x.id===b.dataset.tshare);if(!r)return;const t=JSON.parse(JSON.stringify(r.data));const f=t.f||{};t.f={start:f.start||'',buf:f.buf,otime:f.otime,notes:f.notes||''};delete t.id;give((r.name||'trip').replace(/[^\w-]+/g,'-').toLowerCase()+'.trailplan.json',JSON.stringify({trailplanner:1,version:'0.261107',trip:t}))}
   if(b.dataset.tdel){if(b.dataset.armed!=='1'){b.dataset.armed='1';b.textContent='Tap again to delete';setTimeout(()=>{if(b.isConnected){b.dataset.armed='';b.textContent='Delete'}},3000);return}
     await LIB.del(b.dataset.tdel).catch(()=>{});if(b.dataset.tdel===S.id){delete S.id;save();head()}toast('Trip deleted');openTrips()}});
 $('tnew').onclick=()=>{stash();load({name:'',legs:[],camps:[],f:{},units:S.units});save();$('trips').classList.remove('on');toast('New trip started. Import a route to begin.')};

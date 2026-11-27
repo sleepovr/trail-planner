@@ -1,4 +1,4 @@
-# Trail Planner beta v0.261106 (Android)
+# Trail Planner beta v0.261107 (Android)
 
 Plan multi-day hikes from your Suunto routes: campsites, daily distance, climbing and time,
 your own pace, and a PDF for your emergency contact.
@@ -23,6 +23,12 @@ No cable? Use **Build > Build App Bundle(s) / APK(s) > Build APK(s)**, then copy
   download the GPX, and share or open the file with Trail Planner.
 - **From a link:** tap **From link** at the top and paste it.
 - **From a file:** **Import route**, or open any GPX/FIT file and choose Trail Planner.
+
+## Out-and-back trips
+
+Import the route from the trailhead to the campsite and choose **New out-and-back trip**, or tap
+**Out and back: return the same way** under Day routes. The app adds the same trail reversed as the next
+day, so you finish at the same trailhead. The far end becomes the campsite; the return is dotted on the map.
 
 ## Saving and sharing trips
 
@@ -57,5 +63,5 @@ Map data © OpenStreetMap contributors, SRTM; map style © OpenTopoMap (CC-BY-SA
 ## Updating the planner
 
 The whole planner is one file: `app/src/main/assets/index.html`. Replace it and press Run again.
-Version is set in `app/build.gradle` (`versionName '0.261106'`, `versionCode 261106`);
+Version is set in `app/build.gradle` (`versionName '0.261107'`, `versionCode 261107`);
 raise both for each new beta.
