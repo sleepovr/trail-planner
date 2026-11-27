@@ -1,7 +1,12 @@
-# Trail Planner beta v0.261113 (Android)
+# Trail Planner beta v0.261114 (Android)
 
 Plan multi-day hikes from your Suunto routes: campsites, daily distance, climbing and time,
 your own pace, and a PDF for your emergency contact.
+
+## What's new in 0.261114
+
+- Daylight check: sunrise, sunset and finish time on every day card, with warnings when a day finishes after dark, has under an hour to spare, or starts well before sunrise. Start time is set for the trip and can be changed per day; the trail's time zone is guessed from the route and can be changed.
+- Trip plan PDF shows the daylight line and warnings for each day.
 
 ## What's new in 0.261113
 
@@ -74,5 +79,5 @@ Map data © OpenStreetMap contributors, SRTM; map style © OpenTopoMap (CC-BY-SA
 ## Updating the planner
 
 The whole planner is one file: `app/src/main/assets/index.html`. Replace it and press Run again.
-Version is set in `app/build.gradle` (`versionName '0.261113'`, `versionCode 261113`);
+Version is set in `app/build.gradle` (`versionName '0.261114'`, `versionCode 261114`);
 raise both for each new beta.

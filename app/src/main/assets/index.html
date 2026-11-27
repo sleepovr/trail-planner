@@ -95,6 +95,9 @@ input[type=range]{border:0;padding:0;accent-color:var(--blaze);background:none}
 .ppl{display:grid;gap:12px}.pcard{border:1px solid var(--line);border-radius:10px;padding:12px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 12px;background:var(--bg)}
 .pcard label{font-size:13px;font-weight:600;display:grid;gap:3px}.pcard .full{grid-column:1/-1}.pcard .phead{grid-column:1/-1;display:flex;justify-content:space-between;align-items:center;font-weight:700}
 @media(max-width:600px){.pcard{grid-template-columns:minmax(0,1fr)}}
+.sun{margin:8px 0 4px;padding:8px 10px;border-radius:8px;background:#f3f6f4;font-size:13px}.sun.tight{background:#fff4d6}.sun.dark{background:#fde4dc}
+.sunrow{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center}.sunrow input{min-height:30px;padding:2px 6px;width:auto;font-size:13px}.sunrow label{display:flex;gap:6px;align-items:center;font-weight:600}
+.sunmsg{margin-top:5px;font-weight:700;color:#8a4a00}.sun.dark .sunmsg{color:#a0300a}
 .toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--band);color:#fff;padding:12px 18px;border-radius:10px;font-weight:600;opacity:0;pointer-events:none;transition:opacity .2s;max-width:90vw}
 .toast.on{opacity:1}
 .seg{display:inline-flex;border:1px solid #2f6355;border-radius:8px;overflow:hidden}.seg button{border:0;border-radius:0}.seg button[aria-pressed=true]{background:var(--blaze);color:#1b0c02}
@@ -185,6 +188,8 @@ input[type=range]{border:0;padding:0;accent-color:var(--blaze);background:none}
   <form class="form" id="trip" onsubmit="return false">
     <label>Start date<input type="date" id="f-start"></label>
     <label>Trip ends<output id="f-end" class="calc"></output></label>
+    <label>Start hiking each day at<input type="time" id="f-hstart" value="08:00"></label>
+    <label>Time zone on the trail<select id="f-tz"><option value="auto">Guess from the route</option><option value="America/Vancouver">Pacific (BC)</option><option value="America/Edmonton">Mountain (Alberta, SE BC)</option><option value="America/Regina">Saskatchewan</option><option value="America/Winnipeg">Central (Manitoba)</option><option value="America/Toronto">Eastern</option><option value="America/Halifax">Atlantic</option><option value="America/St_Johns">Newfoundland</option><option value="America/Whitehorse">Yukon</option><option value="America/Los_Angeles">US Pacific</option><option value="America/Denver">US Mountain</option><option value="America/Phoenix">Arizona</option><option value="America/Chicago">US Central</option><option value="America/New_York">US Eastern</option></select><output id="f-tzn" class="calc" style="font-size:12px;font-weight:400"></output></label>
     <div class="full sar"><span class="sarh">Call search and rescue if not heard from by</span>
       <div class="sarrow"><select id="f-buf" aria-label="Buffer after trip end"><option value="0">Day the trip ends</option><option value="1" selected>1 day after it ends</option><option value="2">2 days after it ends</option></select><input type="time" id="f-otime" value="12:00" aria-label="Time of day"></div>
       <output id="f-over" class="calc big"></output></div>
@@ -231,7 +236,7 @@ input[type=range]{border:0;padding:0;accent-color:var(--blaze);background:none}
   <div class="wpl" id="wplist"></div>
   <div class="opts"><button class="pri" id="wpok">Use ticked as campsites</button><button id="wpnone">None are campsites</button></div>
 </div></div>
-<footer class="band" style="padding-block:18px;color:var(--mut);font-size:13px"><div class="wrap">Trail Planner · beta v0.261113 · Times and distances are estimates. Always carry a map and tell someone your plan.</div></footer>
+<footer class="band" style="padding-block:18px;color:var(--mut);font-size:13px"><div class="wrap">Trail Planner · beta v0.261114 · Times and distances are estimates. Always carry a map and tell someone your plan.</div></footer>
 <div class="toast" id="toast" role="status"></div>
 
 <script src="jspdf.umd.min.js" onerror="this.remove()"></script>
@@ -241,8 +246,8 @@ input[type=range]{border:0;padding:0;accent-color:var(--blaze);background:none}
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const COLORS=['#f26b1d','#2a7fb8','#8a4fb8','#2e9b57','#d1345b','#b58900','#0f8a8a','#6d6d6d','#c2569b','#5c7a1f','#1aa3c9','#8c5a2b','#4b3fa8','#d48a00'];
-const FIELDS=['start','buf','otime','park','contact','cphone','vehicle','gear','notes'];
-const FDEF={buf:'1',otime:'12:00',park:'auto'};
+const FIELDS=['start','buf','otime','hstart','tz','park','contact','cphone','vehicle','gear','notes'];
+const FDEF={buf:'1',otime:'12:00',park:'auto',hstart:'08:00',tz:'auto'};
 let S={name:'',trackName:'',units:'km',track:[],camps:[],legs:[],pois:[],f:{},pace:null};let pending=null,wpPend=null,B=new Set();
 let D=[],cur=null,dl=null;
 
@@ -434,9 +439,31 @@ function drawParty(){migrateParty();const el=$('party');if(!el)return;
 $('addp').onclick=()=>{migrateParty();S.party.push({id:newId(),n:''});save();drawParty();const ins=$('party').querySelectorAll('input[data-k="n"]');ins[ins.length-1]?.focus()};
 $('party').addEventListener('input',e=>{const t=e.target;if(!t.dataset.pid)return;const p=S.party.find(p=>p.id===t.dataset.pid);if(!p)return;p[t.dataset.k]=t.value;save();if(t.dataset.k==='dob'||t.dataset.k==='n'){const h=t.closest('.pcard').querySelector('.phead span');const a=ageOn(p.dob);h.textContent=(p.n||'Person')+(a!==''?' · age '+a:'')}});
 $('party').addEventListener('click',e=>{const id=e.target.dataset.prm;if(!id)return;const b=e.target;if(b.dataset.armed!=='1'){b.dataset.armed='1';b.textContent='Tap again to remove';setTimeout(()=>{if(b.isConnected){b.dataset.armed='';b.textContent='Remove'}},3000);return}S.party=S.party.filter(p=>p.id!==id);save();drawParty()});
-function drawDates(){drawPark();drawParty();const t=tripDates(),fmt=d=>d.toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric',year:'numeric'});
+function drawDates(){drawPark();drawParty();{const g=$('f-tzn');if(g)g.textContent=S.track.length?(S.f.tz&&S.f.tz!=='auto'?'':'Guessed: '+(TZN[guessTZ()]||guessTZ())):''}const t=tripDates(),fmt=d=>d.toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric',year:'numeric'});
   $('f-end').textContent=t?`${fmt(t.end)} · ${t.n} day${t.n>1?'s':''}, ${t.n-1} night${t.n===2?'':'s'}`:(S.f.start?'Load a route first':'Set a start date');
   $('f-over').classList.toggle('off',!t);$('f-over').textContent=t?t.ov.toLocaleString(undefined,{weekday:'long',month:'long',day:'numeric',hour:'numeric',minute:'2-digit'}):'Worked out from your start date and nights'}
+function sunTimes(y,m,d,lat,lon){const r=Math.PI/180,J0=Date.UTC(y,m-1,d)/864e5+2440587.5,n=Math.ceil(J0-2451545+.0008),Js=n-lon/360,M=(357.5291+.98560028*Js)%360,C=1.9148*Math.sin(M*r)+.02*Math.sin(2*M*r)+.0003*Math.sin(3*M*r),L=(M+C+282.9372)%360,Jt=2451545+Js+.0053*Math.sin(M*r)-.0069*Math.sin(2*L*r),sd=Math.sin(L*r)*Math.sin(23.4397*r),cd=Math.cos(Math.asin(sd)),cw=(Math.sin(-.833*r)-Math.sin(lat*r)*sd)/(Math.cos(lat*r)*cd);
+  if(cw>1)return{polar:'night'};if(cw<-1)return{polar:'day'};const w=Math.acos(cw)/r/360,ms=j=>(j-2440587.5)*864e5;return{rise:ms(Jt-w),set:ms(Jt+w)}}
+const TZN={'America/Vancouver':'Pacific','America/Edmonton':'Mountain','America/Regina':'Saskatchewan','America/Winnipeg':'Central','America/Toronto':'Eastern','America/Halifax':'Atlantic','America/St_Johns':'Newfoundland','America/Whitehorse':'Yukon','America/Los_Angeles':'US Pacific','America/Denver':'US Mountain','America/Phoenix':'Arizona','America/Chicago':'US Central','America/New_York':'US Eastern'};
+function guessTZ(){const p=S.track[0];if(!p)return Intl.DateTimeFormat().resolvedOptions().timeZone;const{lat,lon}=p;
+  if(lat>=48.2&&lon<-120&&lon>-141)return lat>60?'America/Whitehorse':'America/Vancouver';
+  if(lat>=49){if(lon<-120)return'America/Whitehorse';if(lon<-110)return'America/Edmonton';if(lon<-101.5)return'America/Regina';if(lon<-89)return'America/Winnipeg';if(lon<-68)return'America/Toronto';if(lon<-60)return'America/Halifax';return'America/St_Johns'}
+  if(lat>24&&lat<49&&lon>-125&&lon<-66){if(lon<-114.5)return'America/Los_Angeles';if(lon<-104)return lat<37&&lon<-109?'America/Phoenix':'America/Denver';if(lon<-87)return'America/Chicago';return'America/New_York'}
+  return Intl.DateTimeFormat().resolvedOptions().timeZone}
+function tripTZ(){const z=S.f.tz&&S.f.tz!=='auto'?S.f.tz:guessTZ();try{new Intl.DateTimeFormat('en',{timeZone:z});return z}catch(e){return Intl.DateTimeFormat().resolvedOptions().timeZone}}
+function tzOff(z,ms){const p={};new Intl.DateTimeFormat('en-US',{timeZone:z,hourCycle:'h23',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit'}).formatToParts(new Date(ms)).forEach(x=>p[x.type]=+x.value);return Date.UTC(p.year,p.month-1,p.day,p.hour%24,p.minute,p.second)-Math.floor(ms/1000)*1000}
+function zms(y,m,d,hm,z){const[h,mi]=(hm||'08:00').split(':').map(Number),g=Date.UTC(y,m-1,d,h||0,mi||0);let t=g-tzOff(z,g);return g-tzOff(z,t)}
+const ftz=(ms,z)=>new Date(ms).toLocaleTimeString(undefined,{timeZone:z,hour:'numeric',minute:'2-digit'});
+function dayLight(i,d){if(!S.f.start||!S.track.length)return null;const b=new Date(S.f.start+'T12:00');if(isNaN(b))return null;b.setDate(b.getDate()+i);const y=b.getFullYear(),m=b.getMonth()+1,dd=b.getDate(),z=tripTZ();
+  const p0=S.track[d.from.idx],p1=S.track[d.to.idx]||p0,sr=sunTimes(y,m,dd,p0.lat,p0.lon),ss=sunTimes(y,m,dd,p1.lat,p1.lon);
+  const hs=(S.dstart&&S.dstart[i])||S.f.hstart||'08:00',st=zms(y,m,dd,hs,z),h=withBrk(d.hrs),fin=st+h*36e5,slow=st+h*1.15*36e5;
+  const o={z,hs,st,fin,rise:sr.rise,set:ss.set,polar:sr.polar||ss.polar,lvl:'ok',msg:''};if(o.polar)return o;
+  const M=ms=>{const n=Math.round(ms/6e4);return n<60?n+' min':Math.floor(n/60)+' h '+String(n%60).padStart(2,'0')+' min'};
+  if(fin>o.set){o.lvl='dark';o.msg=`Finishes about ${M(fin-o.set)} after sunset. Start earlier or shorten the day; carry a headlamp.`}
+  else if(slow>o.set){o.lvl='tight';o.msg=`Only ${M(o.set-fin)} of daylight to spare; a slow day ends after sunset.`}
+  else if(o.set-fin<36e5){o.lvl='tight';o.msg=`Only ${M(o.set-fin)} of daylight to spare.`}
+  if(o.rise-st>18e5){o.lvl=o.lvl==='ok'?'tight':o.lvl;o.msg=(o.msg?o.msg+' ':'')+`Starts ${M(o.rise-st)} before sunrise, in the dark.`}
+  o.spare=o.set-fin;return o}
 const dayDate=i=>{if(!S.f.start)return'';const d=new Date(S.f.start+'T12:00');d.setDate(d.getDate()+i);return d.toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'})};
 function nearest(lat,lon){let b=0,bd=1e18;S.track.forEach((p,i)=>{const d=hav(p,{lat,lon});if(d<bd){bd=d;b=i}});return[b,bd]}
 
@@ -582,10 +609,13 @@ $('auto').onclick=()=>{if(!S.track.length||S.legs.length>1)return;const n=+$('nd
 function mini(d,i){const es=S.track.slice(d.from.idx,d.to.idx+1).map(p=>p.ele??0);if(es.length<2)return'';const lo=Math.min(...es),hi=Math.max(...es),st=Math.max(1,Math.floor(es.length/120));
   let p='';for(let j=0;j<es.length;j+=st)p+=`${(j/(es.length-1)*300).toFixed(1)},${(52-(es[j]-lo)/((hi-lo)||1)*46).toFixed(1)} `;
   return`<svg viewBox="0 0 300 56" preserveAspectRatio="none" aria-hidden="true"><polyline points="${p}" fill="none" stroke="${COLORS[i%COLORS.length]}" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>`}
-$('days').addEventListener('change',e=>{const i=e.target.dataset.surf;if(i==null)return;S.surf=S.surf||{};S.surf[i]=e.target.value;save();drawDays();drawSide()});
+$('days').addEventListener('change',e=>{const k=e.target.dataset.dst;if(k!=null){S.dstart=S.dstart||{};if(e.target.value&&e.target.value!==(S.f.hstart||'08:00'))S.dstart[k]=e.target.value;else delete S.dstart[k];save();drawDays();return}const i=e.target.dataset.surf;if(i==null)return;S.surf=S.surf||{};S.surf[i]=e.target.value;save();drawDays();drawSide()});
+function sunHtml(i,d){const L=dayLight(i,d);if(!L)return S.track.length?'<div class="sun note">Set a start date to check daylight.</div>':'';const z=L.z;
+  if(L.polar)return`<div class="sun note">${L.polar==='day'?'Sun does not set':'Sun does not rise'} on this day.</div>`;
+  return`<div class="sun ${L.lvl}"><div class="sunrow"><span>Sunrise ${ftz(L.rise,z)}</span><span>Sunset ${ftz(L.set,z)}</span><label>Start <input type="time" data-dst="${i}" value="${L.hs}" aria-label="Day ${i+1} start time"></label><span>Done about ${ftz(L.fin,z)}</span></div>${L.msg?`<div class="sunmsg">${L.lvl==='dark'?'After dark: ':'Tight: '}${esc(L.msg)}</div>`:''}</div>`}
 function drawDays(){
   if(!S.track.length){$('days').innerHTML='<p class="note">Each day gets its own card with distance, climbing and a profile.</p>';return}
-  $('days').innerHTML=days().map((d,i)=>`<article class="day" style="--c:${COLORS[i%COLORS.length]}"><h3>Day ${i+1}${dayDate(i)?' · '+esc(dayDate(i)):''}</h3><div class="route">${esc(d.from.name)} → ${esc(d.to.name)}${d.to.res?' · site '+esc(d.to.res):''}</div><label class="dsurf">Trail<select data-surf="${i}" aria-label="Day ${i+1} trail surface">${surfOpts(d.surf)}</select></label><dl><div><dt>Distance</dt><dd>${fd(d.dist)}</dd></div><div><dt>Trail day, with breaks</dt><dd>${fh(withBrk(d.hrs))}</dd></div><div><dt>Gain</dt><dd>+${fe(d.up)}</dd></div><div><dt>Loss</dt><dd>−${fe(d.dn)}</dd></div><div><dt>Moving time</dt><dd>${fh(d.hrs)}</dd></div></dl>${mini(d,i)}<div class="note">Likely ${fh(withBrk(d.hrs)*.85)} to ${fh(withBrk(d.hrs)*1.15)} · High ${d.hi>-1e9?fe(d.hi):'–'} · Low ${d.lo<1e9?fe(d.lo):'–'}${d.to.lat!=null?' · Camp '+ll(d.to.lat,d.to.lon):''}</div></article>`).join('');
+  $('days').innerHTML=days().map((d,i)=>`<article class="day" style="--c:${COLORS[i%COLORS.length]}"><h3>Day ${i+1}${dayDate(i)?' · '+esc(dayDate(i)):''}</h3><div class="route">${esc(d.from.name)} → ${esc(d.to.name)}${d.to.res?' · site '+esc(d.to.res):''}</div><label class="dsurf">Trail<select data-surf="${i}" aria-label="Day ${i+1} trail surface">${surfOpts(d.surf)}</select></label><dl><div><dt>Distance</dt><dd>${fd(d.dist)}</dd></div><div><dt>Trail day, with breaks</dt><dd>${fh(withBrk(d.hrs))}</dd></div><div><dt>Gain</dt><dd>+${fe(d.up)}</dd></div><div><dt>Loss</dt><dd>−${fe(d.dn)}</dd></div><div><dt>Moving time</dt><dd>${fh(d.hrs)}</dd></div></dl>${mini(d,i)}${sunHtml(i,d)}<div class="note">Likely ${fh(withBrk(d.hrs)*.85)} to ${fh(withBrk(d.hrs)*1.15)} · High ${d.hi>-1e9?fe(d.hi):'–'} · Low ${d.lo<1e9?fe(d.lo):'–'}${d.to.lat!=null?' · Camp '+ll(d.to.lat,d.to.lon):''}</div></article>`).join('');
 }
 function head(){if(document.activeElement!==$('tname'))$('tname').value=S.name||'';$('tsub').textContent=S.track.length?(S.trackName||'Route')+' · '+(S.id?'saved in My trips, changes save automatically':'not saved yet'):'Start by importing a route';$('savetrip').textContent=S.id?'Saved':'Save';$('savetrip').classList.toggle('pri',!S.id&&!!S.track.length)}
 function drawPace(){curve();$('phl').value=String(S.pace.hl??.5);const f=S.pace.factor||100;$('pf').value=f;$('pfo').textContent=f+'%';$('pb').value=S.pace.brk;$('pbo').textContent=S.pace.brk+' min';
@@ -847,18 +877,19 @@ function makePDF(topoImg,mode){
         doc.setFillColor(246,248,247);doc.rect(X0,y+2,pw,ph-4,'F');doc.setDrawColor(...c);doc.setLineWidth(1.3);const st=Math.max(1,Math.floor(es.length/300));
         for(let k=0;k<es.length-1;k+=st){const n=Math.min(k+st,es.length-1);doc.line(X(k),Y(es[k]),X(n),Y(es[n]))}
         txt(fe(hi),X0+pw+6,y+12,{s:8,c:[90,103,99]});txt(fe(lo),X0+pw+6,y+ph-6,{s:8,c:[90,103,99]});y+=ph+12}
+      {const L=dayLight(i,d);if(L&&!L.polar){txt(`Sunrise ${ftz(L.rise,L.z)} · sunset ${ftz(L.set,L.z)} · start ${ftz(L.st,L.z)}, done about ${ftz(L.fin,L.z)}`,M+12,y,{s:9});y+=12;if(L.msg){y+=txt((L.lvl==='dark'?'AFTER DARK: ':'TIGHT: ')+L.msg,M+12,y,{s:9,b:1,c:L.lvl==='dark'?[160,48,10]:[138,74,0],w:PW-2*M-12})+1}}}
       if(i<dd.length-1&&d.to.lat!=null){txt('Camp GPS: '+ll(d.to.lat,d.to.lon)+(d.to.res?' · site '+d.to.res:''),M+12,y,{s:9});y+=12}
       rule(y+2);y+=18})};
   const waypoints=()=>{if(!S.pois.length)return;h2('Waypoints');
     S.pois.map(p=>({p,i:legOff(p.legId)+p.k})).sort((a,b)=>a.i-b.i).forEach(({p,i})=>{need(14);const di=S.camps.filter(c=>c.idx<=i).length;txt(p.name,M,y,{s:9,w:200});txt('Day '+(di+1)+' · '+fd(D[Math.min(i,D.length-1)])+' in',M+210,y,{s:9});txt(ll(p.lat,p.lon),M+330,y,{s:9});y+=14});y+=6};
   const notes=()=>{if(!f.notes)return;h2('Bail-out routes and notes');need(hgt(f.notes,PW-2*M,10));y+=txt(f.notes,M,y,{s:10})};
   if(EM){parkBox();keyFacts();partyTable();y+=6;mapBlock();dayTable();notes();waypoints()}
-  else{keyFacts();y+=6;mapBlock();dayTable();wholeProfile();partyTable();notes();waypoints();h2('Emergency numbers and call-for-help time');y+=6;parkBox();daySections()}
+  else{keyFacts();{const W=dd.map((d,i)=>[i,dayLight(i,d)]).filter(([,L])=>L&&L.lvl!=='ok');if(W.length){y+=4;const m=W.map(([i,L])=>`Day ${i+1} ${L.lvl==='dark'?'finishes after dark':'is tight on daylight'}`).join(' · ');const hh=hgt('Daylight: '+m,PW-2*M-20,9.5)+12;need(hh);doc.setFillColor(255,244,214);doc.rect(M,y-11,PW-2*M,hh,'F');txt('Daylight: '+m,M+10,y+1,{s:9.5,b:1,c:[138,74,0],w:PW-2*M-20});y+=hh}}y+=6;mapBlock();dayTable();wholeProfile();partyTable();notes();waypoints();h2('Emergency numbers and call-for-help time');y+=6;parkBox();daySections()}
   const n=doc.getNumberOfPages();for(let i=1;i<=n;i++){doc.setPage(i);txt(`${EM?'Emergency plan':'Trip plan'} · generated ${new Date().toLocaleString()} · page ${i} of ${n} · distances and times are estimates`,M,770,{s:8,c:[120,130,126]})}
   return doc.output('blob');
 }
 const slug=()=>(S.name||'trip').replace(/[^\w-]+/g,'-').replace(/^-|-$/g,'').toLowerCase()||'trip';
-const APPV='0.261113';const NB=window.AndroidBridge||null;
+const APPV='0.261114';const NB=window.AndroidBridge||null;
 const MIME={pdf:'application/pdf',json:'application/json',gpx:'application/gpx+xml'};
 async function give(name,data){if(NB){try{const blob=data instanceof Blob?data:new Blob([data]);const b64=await new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(String(r.result).split(',')[1]||'');r.onerror=no;r.readAsDataURL(blob)});
     NB.saveFile(name,b64,MIME[name.split('.').pop()]||'application/octet-stream')}catch(e){toast('Could not save the file')}return}
