@@ -1,4 +1,4 @@
-# Trail Planner beta v0.261102 (Android)
+# Trail Planner beta v0.261103 (Android)
 
 Plan multi-day hikes from your Suunto routes: campsites, daily distance, climbing and time,
 your own pace, and a PDF for your emergency contact.
@@ -32,6 +32,13 @@ No cable? Use **Build > Build App Bundle(s) / APK(s) > Build APK(s)**, then copy
   the app) and it lands in their My trips. Your pace and emergency contact details are not included.
 - **Export PDF** opens Android's share menu to text or email the plan to your emergency contact.
 
+## Park emergency numbers
+
+The emergency section works out which park the route is in (Banff, Yoho, Kootenay, Jasper, Waterton,
+Glacier, Mount Revelstoke, Kananaskis Country and other provincial parks) using OpenStreetMap park
+boundaries, and puts that park's numbers on the screen and in the PDF. You can also pick the park yourself.
+Numbers come from Parks Canada and Alberta Parks pages (November 2026); check them before each trip.
+
 ## Topo maps
 
 The map shows OpenTopoMap topographic tiles (drag to move, pinch to zoom, **Topo** to switch off).
@@ -49,5 +56,5 @@ Map data © OpenStreetMap contributors, SRTM; map style © OpenTopoMap (CC-BY-SA
 ## Updating the planner
 
 The whole planner is one file: `app/src/main/assets/index.html`. Replace it and press Run again.
-Version is set in `app/build.gradle` (`versionName '0.261102'`, `versionCode 261102`);
+Version is set in `app/build.gradle` (`versionName '0.261103'`, `versionCode 261103`);
 raise both for each new beta.
