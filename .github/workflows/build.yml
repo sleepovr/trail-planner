@@ -39,7 +39,18 @@ jobs:
             --notes "Beta build from commit ${GITHUB_SHA::7}. On your phone, tap ${APK} below to download and install." \
             --prerelease
 
+      - name: Keep only the newest 3 releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/${GITHUB_REPOSITORY}/releases?per_page=100" --jq 'sort_by(.created_at) | reverse | .[3:] | .[].tag_name' |
+          while read -r tag; do
+            echo "Removing old release $tag"
+            gh release delete "$tag" --yes --cleanup-tag || true
+          done
+
       - uses: actions/upload-artifact@v4
         with:
           name: TrailPlanner-apk
           path: TrailPlanner-v*.apk
+          retention-days: 7
