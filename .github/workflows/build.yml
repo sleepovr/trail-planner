@@ -21,10 +21,15 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
-      - name: Build
+      - name: Build (signed with the private release key)
+        env:
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
         run: |
+          if [ -z "$RELEASE_KEY_PASSWORD" ]; then
+            echo "::error::Add the repository secret RELEASE_KEY_PASSWORD (Settings > Secrets and variables > Actions)"; exit 1
+          fi
           chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon
+          ./gradlew assembleRelease --no-daemon
 
       - name: Publish APK as a release
         env:
@@ -32,7 +37,7 @@ jobs:
         run: |
           VERSION=$(sed -n "s/.*versionName '\(.*\)'.*/\1/p" app/build.gradle)
           APK="TrippinInTheTrees-v${VERSION}.apk"
-          cp app/build/outputs/apk/debug/app-debug.apk "$APK"
+          cp app/build/outputs/apk/release/app-release.apk "$APK"
           gh release delete "v${VERSION}" --yes --cleanup-tag || true
           gh release create "v${VERSION}" "$APK" \
             --title "Trippin' in the Trees v${VERSION}" \

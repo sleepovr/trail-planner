@@ -1,7 +1,12 @@
-# Trippin' in the Trees v1.261102 (Android)
+# Trippin' in the Trees v1.261103 (Android)
 
 Plan multi-day hikes from your Suunto routes: campsites, daily distance, climbing and time,
 your own pace, and a PDF for your emergency contact.
+
+## 1.261103
+
+- Signed with a private release key, and a new app ID (com.trippinintrees.app). It installs alongside the old app: in the old app use My trips > Back up all trips, then in the new app Import route > the backup file > Restore trips and the pace profile. Uninstall the old app once your trips are in the new one.
+- Builds need the repository secret RELEASE_KEY_PASSWORD.
 
 ## 1.261102
 
@@ -56,7 +61,7 @@ your own pace, and a PDF for your emergency contact.
    Android Studio, and press **Run** (the green triangle). Trippin' in the Trees installs and opens.
 
 No cable? Use **Build > Build App Bundle(s) / APK(s) > Build APK(s)**, then copy
-`app/build/outputs/apk/debug/app-debug.apk` to the phone and open it (allow "install unknown apps").
+`app/build/outputs/apk/release/app-release.apk (needs RELEASE_KEY_PASSWORD set)` to the phone and open it (allow "install unknown apps").
 
 ## Getting routes in
 
@@ -108,5 +113,5 @@ Map data © OpenStreetMap contributors, SRTM; map style © OpenTopoMap (CC-BY-SA
 ## Updating the planner
 
 The whole planner is one file: `app/src/main/assets/index.html`. Replace it and press Run again.
-Version is set in `app/build.gradle` (`versionName '1.261102'`, `versionCode 1261102`).
+Version is set in `app/build.gradle` (`versionName '1.261103'`, `versionCode 1261103`).
 Scheme: MAJOR.YYMMRR, release count restarts at 01 each month; versionCode = MAJOR × 1,000,000 + YYMMRR.

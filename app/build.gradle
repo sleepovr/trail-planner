@@ -7,31 +7,30 @@ android {
     compileSdk 34
 
     defaultConfig {
-        applicationId 'com.trailplanner.beta'
+        applicationId 'com.trippinintrees.app'
         minSdk 26
         targetSdk 34
-        versionCode 1261102
-        versionName '1.261102'
+        versionCode 1261103
+        versionName '1.261103'
     }
 
-    // Fixed beta signing key, so each new build installs over the last one
-    // and your trips stay on the phone. Fine for a private beta; use a real
-    // release key before publishing anywhere.
+    // Private release key. The keystore file is in the repo but locked with a
+    // password that only lives in the GitHub secret RELEASE_KEY_PASSWORD
+    // (and in Stephen's password manager). Keep a copy of both: without them
+    // this app can never be updated, only reinstalled.
     signingConfigs {
-        debug {
-            storeFile rootProject.file('keystore/beta-debug.keystore')
-            storePassword 'trailplanner'
-            keyAlias 'trailplanner'
-            keyPassword 'trailplanner'
+        release {
+            storeFile rootProject.file('keystore/trippin-in-the-trees-release.jks')
+            storePassword System.getenv('RELEASE_KEY_PASSWORD')
+            keyAlias 'trippin'
+            keyPassword System.getenv('RELEASE_KEY_PASSWORD')
         }
     }
 
     buildTypes {
-        debug {
-            signingConfig signingConfigs.debug
-        }
         release {
             minifyEnabled false
+            signingConfig signingConfigs.release
         }
     }
 
