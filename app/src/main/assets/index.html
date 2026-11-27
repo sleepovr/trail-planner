@@ -223,7 +223,7 @@ input[type=range]{border:0;padding:0;accent-color:var(--blaze);background:none}
   <div class="wpl" id="wplist"></div>
   <div class="opts"><button class="pri" id="wpok">Use ticked as campsites</button><button id="wpnone">None are campsites</button></div>
 </div></div>
-<footer class="band" style="padding-block:18px;color:var(--mut);font-size:13px"><div class="wrap">Trail Planner · beta v0.261108 · Times and distances are estimates. Always carry a map and tell someone your plan.</div></footer>
+<footer class="band" style="padding-block:18px;color:var(--mut);font-size:13px"><div class="wrap">Trail Planner · beta v0.261109 · Times and distances are estimates. Always carry a map and tell someone your plan.</div></footer>
 <div class="toast" id="toast" role="status"></div>
 
 <script src="jspdf.umd.min.js" onerror="this.remove()"></script>
@@ -358,17 +358,18 @@ function parkBlocks(){const ids=parkIds(),det=S.parksDet&&S.parksDet.key===route
       else out.push({title:n,lines:PARKS.npother.lines})}}
   return out}
 function parkIds(){const v=S.f.park||'auto';if(v==='none')return[];if(v!=='auto')return[v];return(S.parksDet&&S.parksDet.key===routeKey())?S.parksDet.ids:[]}
-const OVERPASS=['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter','https://maps.mail.ru/osm/tools/overpass/api/interpreter'];
+const OVERPASS=['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter','https://overpass.private.coffee/api/interpreter'];
 const NBP={};let pCount=0;window.__nativeText=(id,text,err)=>{const p=NBP[id];if(!p)return;delete NBP[id];text!=null?p.ok(text):p.no(new Error(err||'failed'))};
 const nbText=url=>new Promise((ok,no)=>{const id='q'+(++pCount);NBP[id]={ok,no};NB.fetchText(url,id);setTimeout(()=>{if(NBP[id]){delete NBP[id];no(new Error('no reply in 30 s'))}},30000)});
 let detecting=false,pkFail={key:'',t:0};
 async function detectParks(manual){if(!NB||!NB.fetchText||!S.track.length||detecting)return;detecting=true;const key=routeKey();$('pkstat').textContent='Checking which park the route is in…';
   try{const t=S.track,pts=[t[0],t[t.length-1],...S.camps];for(let i=1;i<10;i++)pts.push(t[Math.floor(i*(t.length-1)/10)]);
-    const q='[out:json][timeout:25];('+pts.map(p=>`is_in(${p.lat.toFixed(5)},${p.lon.toFixed(5)});`).join('')+');area._[name];out tags;';
-    let res=null;const errs=[];
-    for(const ep of OVERPASS){try{const txt=await nbText(ep+'?data='+encodeURIComponent(q));const j=JSON.parse(txt);if(!Array.isArray(j.elements))throw new Error(j.remark||'unexpected reply');if(!j.elements.length&&j.remark)throw new Error(j.remark);res=j;break}
-      catch(err){errs.push(new URL(ep).host+': '+String(err.message||err).slice(0,80));$('pkstat').textContent='Checking which park the route is in… (trying another server)'}}
-    if(!res)throw new Error(errs.join('; '));
+    const q='[out:json][timeout:20];('+pts.map(p=>`is_in(${p.lat.toFixed(5)},${p.lon.toFixed(5)});`).join('')+');area._[name];out tags;';
+    const errs=[];let done=false;
+    const one=(ep,delay)=>new Promise((ok,no)=>setTimeout(async()=>{if(done)return no(0);try{const j=JSON.parse(await nbText(ep+'?data='+encodeURIComponent(q)));if(!Array.isArray(j.elements)||(!j.elements.length&&j.remark))throw new Error(j.remark||'unexpected reply');ok(j)}
+      catch(err){errs.push(new URL(ep).host+': '+String(err.message||err).slice(0,80));no(err)}},delay));
+    /* ask the main server first; if it hasn't answered in 6 s, ask the backups too and use the first answer */
+    const res=await new Promise((ok,no)=>{let left=OVERPASS.length;OVERPASS.forEach((ep,i)=>one(ep,i?6000+(i-1)*2000:0).then(j=>{if(!done){done=true;ok(j)}},()=>{if(--left===0&&!done)no(new Error(errs.join('; ')||'no server answered'))}))});
     const tags=(res.elements||[]).map(e=>e.tags||{}),prov=(tags.find(x=>x.admin_level==='4')||{}).name||'';const ids=[],np=[],pn={};
     const lat=t[0].lat;
     for(const g of tags){const n=g.name||'';if(!/park|protected_area|nature_reserve/.test((g.boundary||'')+(g.leisure||''))&&!/Park|Wildland|Country/.test(n))continue;
@@ -417,10 +418,11 @@ function project(){const[W,H]=mapSize();
   if(!view)fitView();
   const toS=([wx,wy])=>[(wx-view.cx)*view.k+W/2,(wy-view.cy)*view.k+H/2];
   proj={W,H,toS,f:(la,lo)=>toS(MW(la,lo)),xy:TW.map(toS)}}
-function tilesSvg(W,H){const z=Math.max(1,Math.min(16,Math.round(Math.log2(view.k)))),n=2**z,ts=256*view.k/n;
+function tilesSvg(W,H){const zc=z=>{const n=2**z;return(Math.floor((view.cx+W/2/view.k)/256*n)-Math.floor((view.cx-W/2/view.k)/256*n)+1)*(Math.floor((view.cy+H/2/view.k)/256*n)-Math.floor((view.cy-H/2/view.k)/256*n)+1)};
+  let z=Math.max(1,Math.min(16,Math.round(Math.log2(view.k))+1));while(z<11&&zc(z+1)<=120)z++;while(z>1&&zc(z)>160)z--;const n=2**z,ts=256*view.k/n;
   const wx0=view.cx-W/2/view.k,wy0=view.cy-H/2/view.k,wx1=view.cx+W/2/view.k,wy1=view.cy+H/2/view.k;
   const tx0=Math.floor(wx0/256*n),tx1=Math.floor(wx1/256*n),ty0=Math.max(0,Math.floor(wy0/256*n)),ty1=Math.min(n-1,Math.floor(wy1/256*n));
-  if((tx1-tx0+1)*(ty1-ty0+1)>160)return'';let h='';
+  let h='';
   for(let ty=ty0;ty<=ty1;ty++)for(let tx=tx0;tx<=tx1;tx++){const sx=(tx*256/n-view.cx)*view.k+W/2,sy=(ty*256/n-view.cy)*view.k+H/2;
     h+=`<image href="${TILE(z,((tx%n)+n)%n,ty)}" x="${sx.toFixed(1)}" y="${sy.toFixed(1)}" width="${(ts+.6).toFixed(1)}" height="${(ts+.6).toFixed(1)}" preserveAspectRatio="none"/>`}
   return h}
@@ -677,9 +679,9 @@ function loadSample(){load({name:'Ridge & Lakes Traverse',units:S.units,legs:[{i
 function pdfFit(mw,mh){let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;[...S.track,...S.camps].forEach(p=>{const[x,y]=MW(p.lat,p.lon);x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y)});
   return{cx:(x0+x1)/2,cy:(y0+y1)/2,k:Math.min((mw-30)/((x1-x0)||1e-6),(mh-30)/((y1-y0)||1e-6))}}
 async function topoForPdf(){if(!topoOn)return null;const mw=532,mh=300,SC=2,fit=pdfFit(mw,mh),W=mw*SC,H=mh*SC,k=fit.k*SC;
-  const z=Math.max(1,Math.min(16,Math.ceil(Math.log2(k)))),n=2**z,ts=256*k/n;
+  let z=Math.max(1,Math.min(16,Math.ceil(Math.log2(k))));if(z<11)z=Math.min(11,z+1);let n=2**z,ts=256*k/n;
   const wx0=fit.cx-W/2/k,wy0=fit.cy-H/2/k,tx0=Math.floor(wx0/256*n),ty0=Math.floor(wy0/256*n),tx1=Math.floor((fit.cx+W/2/k)/256*n),ty1=Math.floor((fit.cy+H/2/k)/256*n);
-  if((tx1-tx0+1)*(ty1-ty0+1)>80)return null;
+  if((tx1-tx0+1)*(ty1-ty0+1)>110)return null;
   const cv=document.createElement('canvas');cv.width=W;cv.height=H;const ctx=cv.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,W,H);let got=0;
   const jobs=[];for(let ty=ty0;ty<=ty1;ty++)for(let tx=tx0;tx<=tx1;tx++)jobs.push([tx,ty]);
   for(let i=0;i<jobs.length;i+=4)await Promise.all(jobs.slice(i,i+4).map(async([tx,ty])=>{try{const r=await Promise.race([fetch(TILE(z,((tx%n)+n)%n,ty)),new Promise((_,no)=>setTimeout(()=>no(0),8000))]);if(!r.ok)return;
@@ -748,7 +750,7 @@ async function give(name,data){if(NB){try{const blob=data instanceof Blob?data:n
   if(!dl){$('pdfnote').textContent='Saving files is not available in this view. Open the page on claude.ai in a browser.';return}
   try{await dl.save({filename:name,data});toast('Saved '+name)}catch(e){if(e&&e.code==='declined')return;if(e&&e.code==='host_unavailable')$('pdfnote').textContent='This app can\'t save files. Open the page in a browser or on a computer.';else toast('Could not save the file')}}
 $('pdf').onclick=async()=>{if(!S.track.length)return toast('Load a route first');if(!window.jspdf)return toast('PDF library did not load; check your connection');const b=$('pdf');b.disabled=true;if(topoOn)toast('Preparing the map…');try{const ti=await topoForPdf();give(slug()+'-trip-plan.pdf',makePDF(ti))}finally{b.disabled=false}};
-$('sharetrip').onclick=()=>{if(!S.track.length)return toast('Nothing to share yet');const t=tripData();t.f={start:S.f.start||'',buf:S.f.buf,otime:S.f.otime,notes:S.f.notes||''};delete t.id;give(slug()+'.trailplan.json',JSON.stringify({trailplanner:1,version:'0.261108',trip:t}))};
+$('sharetrip').onclick=()=>{if(!S.track.length)return toast('Nothing to share yet');const t=tripData();t.f={start:S.f.start||'',buf:S.f.buf,otime:S.f.otime,notes:S.f.notes||''};delete t.id;give(slug()+'.trailplan.json',JSON.stringify({trailplanner:1,version:'0.261109',trip:t}))};
 
 const LIB={db:null,ls:false,
   open(){if(this.db)return Promise.resolve(this.db);return new Promise((ok,no)=>{try{const r=indexedDB.open('trailplanner',1);r.onupgradeneeded=()=>r.result.createObjectStore('trips',{keyPath:'id'});r.onsuccess=()=>{this.db=r.result;ok(this.db)};r.onerror=()=>no(r.error)}catch(e){no(e)}})},
@@ -772,7 +774,7 @@ $('trips').addEventListener('click',async e=>{const b=e.target.closest('button')
   if(b.id==='tsavecur'){await saveTrip();openTrips();return}
   const all=async()=>{try{return await LIB.all()}catch(err){return[]}};
   if(b.dataset.topen){const r=(await all()).find(x=>x.id===b.dataset.topen);if(!r)return;if(r.id!==S.id)stash();load({...r.data,id:r.id});save();$('trips').classList.remove('on');toast('Opened '+r.name)}
-  if(b.dataset.tshare){const r=(await all()).find(x=>x.id===b.dataset.tshare);if(!r)return;const t=JSON.parse(JSON.stringify(r.data));const f=t.f||{};t.f={start:f.start||'',buf:f.buf,otime:f.otime,notes:f.notes||''};delete t.id;give((r.name||'trip').replace(/[^\w-]+/g,'-').toLowerCase()+'.trailplan.json',JSON.stringify({trailplanner:1,version:'0.261108',trip:t}))}
+  if(b.dataset.tshare){const r=(await all()).find(x=>x.id===b.dataset.tshare);if(!r)return;const t=JSON.parse(JSON.stringify(r.data));const f=t.f||{};t.f={start:f.start||'',buf:f.buf,otime:f.otime,notes:f.notes||''};delete t.id;give((r.name||'trip').replace(/[^\w-]+/g,'-').toLowerCase()+'.trailplan.json',JSON.stringify({trailplanner:1,version:'0.261109',trip:t}))}
   if(b.dataset.tdel){if(b.dataset.armed!=='1'){b.dataset.armed='1';b.textContent='Tap again to delete';setTimeout(()=>{if(b.isConnected){b.dataset.armed='';b.textContent='Delete'}},3000);return}
     await LIB.del(b.dataset.tdel).catch(()=>{});if(b.dataset.tdel===S.id){delete S.id;save();head()}toast('Trip deleted');openTrips()}});
 $('tnew').onclick=()=>{stash();load({name:'',legs:[],camps:[],f:{},units:S.units});save();$('trips').classList.remove('on');toast('New trip started. Import a route to begin.')};

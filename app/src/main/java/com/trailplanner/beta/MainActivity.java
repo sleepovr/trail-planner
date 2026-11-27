@@ -55,7 +55,7 @@ public class MainActivity extends Activity {
     private static final String HOME = "https://appassets.androidplatform.net/assets/index.html";
     private static final int PICK_FILE = 42;
     private static final int MAX_BYTES = 25 * 1024 * 1024;
-    private static final String UA = "TrailPlanner/0.261108 (Android; personal hiking trip planner)";
+    private static final String UA = "TrailPlanner/0.261109 (Android; personal hiking trip planner)";
     private static final Pattern TILE_PATH = Pattern.compile("^/tiles/(\\d{1,2})/(\\d{1,6})/(\\d{1,6})\\.png$");
     private static final long TILE_REFRESH_MS = 60L * 24 * 3600 * 1000; // re-check a cached tile after 60 days
     // OpenTopoMap is a volunteer-run server: never more than 2 downloads at once
@@ -66,6 +66,8 @@ public class MainActivity extends Activity {
     private boolean pageReady = false;
     private final List<String> pendingJs = new ArrayList<>();
     private final ExecutorService io = Executors.newSingleThreadExecutor();
+    // lookups run side by side, so a slow server can't hold up the backups
+    private final ExecutorService net = Executors.newFixedThreadPool(3);
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -168,6 +170,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         io.shutdownNow();
+        net.shutdownNow();
         super.onDestroy();
     }
 
@@ -336,7 +339,7 @@ public class MainActivity extends Activity {
     }
 
     private Fetched get(String start) throws IOException {
-        return get(start, "Mozilla/5.0 (Linux; Android) TrailPlanner/0.261108");
+        return get(start, "Mozilla/5.0 (Linux; Android) TrailPlanner/0.261109");
     }
 
     private Fetched get(String start, String agent) throws IOException {
@@ -486,10 +489,10 @@ public class MainActivity extends Activity {
         /** Small text lookups for the page (park detection). Only allowed hosts. */
         @JavascriptInterface
         public void fetchText(final String url, final String id) {
-            io.submit(() -> {
+            net.submit(() -> {
                 try {
                     String host = Uri.parse(url).getHost();
-                    if (!url.startsWith("https://") || host == null || !(host.equals("overpass-api.de") || host.equals("overpass.kumi.systems") || host.equals("maps.mail.ru") || host.equals("parks.canada.ca"))) throw new IOException("host not allowed");
+                    if (!url.startsWith("https://") || host == null || !(host.equals("overpass-api.de") || host.equals("overpass.kumi.systems") || host.equals("overpass.private.coffee") || host.equals("parks.canada.ca"))) throw new IOException("host not allowed");
                     Fetched f = get(url, UA);
                     String text = new String(f.body, StandardCharsets.UTF_8);
                     js("window.__nativeText&&window.__nativeText(" + JSONObject.quote(id) + "," + JSONObject.quote(text) + ")");
