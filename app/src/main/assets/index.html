@@ -223,7 +223,7 @@ input[type=range]{border:0;padding:0;accent-color:var(--blaze);background:none}
   <div class="wpl" id="wplist"></div>
   <div class="opts"><button class="pri" id="wpok">Use ticked as campsites</button><button id="wpnone">None are campsites</button></div>
 </div></div>
-<footer class="band" style="padding-block:18px;color:var(--mut);font-size:13px"><div class="wrap">Trail Planner · beta v0.261110 · Times and distances are estimates. Always carry a map and tell someone your plan.</div></footer>
+<footer class="band" style="padding-block:18px;color:var(--mut);font-size:13px"><div class="wrap">Trail Planner · beta v0.261111 · Times and distances are estimates. Always carry a map and tell someone your plan.</div></footer>
 <div class="toast" id="toast" role="status"></div>
 
 <script src="jspdf.umd.min.js" onerror="this.remove()"></script>
@@ -366,7 +366,26 @@ async function nbText(url){let e1='';try{const ac=new AbortController(),tm=setTi
   if(/HTTP (4\d\d|5\d\d)/.test(e1)&&!/HTTP 0/.test(e1))throw new Error(e1);
   try{return await nbNative(url)}catch(err){throw new Error(e1+' / app: '+String(err.message||err))}}
 let detecting=false,pkFail={key:'',t:0};
-async function detectParks(manual){if(!NB||!NB.fetchText||!S.track.length||detecting)return;detecting=true;const key=routeKey();$('pkstat').textContent='Checking which park the route is in…';
+/* Offline park detection: official boundaries bundled with the app (assets/parks.json) */
+let PB=null;
+async function loadParks(){if(PB!==null)return PB;try{const r=await fetch('parks.json');PB=r.ok?await r.json():false}catch(e){PB=false}return PB}
+function inRings(polys,x,y){let inside=false;for(const rings of polys)for(const r of rings){for(let i=0,j=r.length-1;i<r.length;j=i++){const xi=r[i][0],yi=r[i][1],xj=r[j][0],yj=r[j][1];if(((yi>y)!==(yj>y))&&(x<(xj-xi)*(y-yi)/(yj-yi)+xi))inside=!inside}}return inside}
+const tcase=x=>x===x.toUpperCase()?x.toLowerCase().replace(/(^|[\s(\-\/])([a-z])/g,(m,a,c)=>a+c.toUpperCase()).replace(/\b(And|Of|The|De|Du|La)\b/g,w=>w.toLowerCase()).replace(/^./,c=>c.toUpperCase()):x;
+const ABT={PP:'Provincial Park',PRA:'Provincial Recreation Area',WPP:'Wildland Provincial Park',WP:'Wildland Provincial Park',NA:'Natural Area',ER:'Ecological Reserve',WA:'Wilderness Area',HR:'Heritage Rangeland',WLP:'Wildland Provincial Park'};
+function parkName(e){let n=tcase(e.n).replace(/\s+of Canada$/i,'').trim();if(e.k==='ab'&&ABT[e.t]&&!n.toLowerCase().endsWith(ABT[e.t].toLowerCase())){const sw=ABT[e.t].split(' ');let k=sw.length;while(k>0&&!n.toLowerCase().endsWith(sw.slice(0,k).join(' ').toLowerCase()))k--;n+=(k?' '+sw.slice(k).join(' '):' '+ABT[e.t])}if(e.k==='bc'&&/provincial park/i.test(e.t||'')&&!/provincial/i.test(n))n=n.replace(/\s+Park$/i,'')+' Provincial Park';return n}
+async function detectOffline(key){const data=await loadParks();if(!data||!data.parks)return false;
+  const t=S.track,pts=[...S.camps];let acc=1e9;for(let i=0;i<t.length;i++){if(i===0||i===t.length-1||D[i]-acc>=300){pts.push(t[i]);acc=D[i]}}
+  const hits=[];for(const e of data.parks){if(e.k==='ab'&&(e.t==='NP'||/national park/i.test(e.n)))continue;const[x0,y0,x1,y1]=e.b;if(!pts.some(p=>p.lon>=x0&&p.lon<=x1&&p.lat>=y0&&p.lat<=y1))continue;if(pts.some(p=>p.lon>=x0&&p.lon<=x1&&p.lat>=y0&&p.lat<=y1&&inRings(e.g,p.lon,p.lat)))hits.push(e)}
+  const ids=[],np=[],pn={},names=[];const add=(id,n)=>{if(!ids.includes(id))ids.push(id);if(n&&!names.includes(n))names.push(n)};
+  for(const e of hits){const n=parkName(e);
+    if(e.k==='np'){const id=Object.keys(PARKS).find(k=>PARKS[k].re&&PARKS[k].re.test(n));if(id)add(id,n);else{add('npother',n);if(!np.includes(n))np.push(n)}}
+    else{const id=e.k==='ab'?(PARKS.kcountry.re.test(n)?'kcountry':'abpp'):'bcpp';add(id,n);(pn[id]=pn[id]||[]).includes(n)||pn[id].push(n)}}
+  if(ids.includes('kcountry')&&ids.includes('abpp')&&!(pn.abpp||[]).some(n=>!PARKS.kcountry.re.test(n)))ids.splice(ids.indexOf('abpp'),1);
+  const online={};if(np.length&&NB&&NB.fetchText){$('pkstat').textContent='Looking up '+np.join(', ')+' on parks.canada.ca…';try{const rows=await pcTable();np.forEach(n=>{const r=pcMatch(rows.rows,n);if(r)online[n]={loc:r[0],lines:r[1],t:rows.t}})}catch(e){}}
+  S.parksDet={key,ids,np,pn,online,names,offline:data.built||true};save();return true}
+async function detectParks(manual){if(!S.track.length||detecting)return;detecting=true;const key=routeKey();$('pkstat').textContent='Checking which park the route is in…';
+  try{if(await detectOffline(key)){detecting=false;if(manual)toast(S.parksDet.ids.length?'Found: '+S.parksDet.names.join(', '):'No park found along this route');drawPark();return}}catch(e){}
+  if(!NB||!NB.fetchText){detecting=false;$('pkstat').textContent='Choose the park: automatic detection works in the Android app.';return}
   try{const t=S.track,pts=[t[0],t[t.length-1],...S.camps];for(let i=1;i<10;i++)pts.push(t[Math.floor(i*(t.length-1)/10)]);
     const q='[out:json][timeout:20];('+pts.map(p=>`is_in(${p.lat.toFixed(5)},${p.lon.toFixed(5)});`).join('')+');area._[name];out tags;';
     const errs=[];let done=false;
@@ -391,9 +410,8 @@ async function detectParks(manual){if(!NB||!NB.fetchText||!S.track.length||detec
 function drawPark(){const sel=$('f-park');if(!sel)return;const v=S.f.park||'auto';
   if(!sel.options.length)sel.innerHTML='<option value="auto">Detect from the route</option>'+Object.entries(PARKS).map(([k,p])=>`<option value="${k}">${p.name}</option>`).join('')+'<option value="none">Not in a park: just 911</option>';
   sel.value=v;const det=S.parksDet&&S.parksDet.key===routeKey()?S.parksDet:null;
-  if(v==='auto'){if(!NB)$('pkstat').textContent='Choose the park: automatic detection works in the Android app.';
-    else if(!S.track.length)$('pkstat').textContent='Import a route first.';
-    else if(det)$('pkstat').textContent=det.ids.length?'Detected: '+(det.names.join(', ')||det.ids.map(i=>PARKS[i].name).join(', ')):'No park found along this route. Choose one below if that is wrong.';
+  if(v==='auto'){if(!S.track.length)$('pkstat').textContent='Import a route first.';
+    else if(det)$('pkstat').textContent=det.ids.length?'Detected: '+(det.names.join(', ')||det.ids.map(i=>PARKS[i].name).join(', '))+(det.offline?' (from official park boundaries in the app)':''):(det.offline?'No national, Alberta or BC park found along this route. Choose one below if that is wrong.':'No park found along this route. Choose one below if that is wrong.');
     else if(pkFail.key===routeKey()&&Date.now()-pkFail.t<120000)$('pkstat').textContent='Could not check online. Choose the park below, or tap Check again. ('+pkFail.msg+')';else if(!detecting)detectParks()}
   else $('pkstat').textContent='Chosen by you.';
   const bl=parkBlocks();$('pklines').innerHTML=bl.length?bl.map(b=>`<div class="pkh">${esc(b.title)}</div>`+b.lines.map(([l,n])=>`<div class="pk"><b>${esc(l)}</b><span>${esc(n)}</span></div>`).join('')+(b.src?`<p class="note" style="margin:2px 0 0">${esc(b.src)}</p>`:'')).join(''):'<div class="pk"><b>Emergency</b><span>911</span></div>';
@@ -754,7 +772,7 @@ async function give(name,data){if(NB){try{const blob=data instanceof Blob?data:n
   if(!dl){$('pdfnote').textContent='Saving files is not available in this view. Open the page on claude.ai in a browser.';return}
   try{await dl.save({filename:name,data});toast('Saved '+name)}catch(e){if(e&&e.code==='declined')return;if(e&&e.code==='host_unavailable')$('pdfnote').textContent='This app can\'t save files. Open the page in a browser or on a computer.';else toast('Could not save the file')}}
 $('pdf').onclick=async()=>{if(!S.track.length)return toast('Load a route first');if(!window.jspdf)return toast('PDF library did not load; check your connection');const b=$('pdf');b.disabled=true;if(topoOn)toast('Preparing the map…');try{const ti=await topoForPdf();give(slug()+'-trip-plan.pdf',makePDF(ti))}finally{b.disabled=false}};
-$('sharetrip').onclick=()=>{if(!S.track.length)return toast('Nothing to share yet');const t=tripData();t.f={start:S.f.start||'',buf:S.f.buf,otime:S.f.otime,notes:S.f.notes||''};delete t.id;give(slug()+'.trailplan.json',JSON.stringify({trailplanner:1,version:'0.261110',trip:t}))};
+$('sharetrip').onclick=()=>{if(!S.track.length)return toast('Nothing to share yet');const t=tripData();t.f={start:S.f.start||'',buf:S.f.buf,otime:S.f.otime,notes:S.f.notes||''};delete t.id;give(slug()+'.trailplan.json',JSON.stringify({trailplanner:1,version:'0.261111',trip:t}))};
 
 const LIB={db:null,ls:false,
   open(){if(this.db)return Promise.resolve(this.db);return new Promise((ok,no)=>{try{const r=indexedDB.open('trailplanner',1);r.onupgradeneeded=()=>r.result.createObjectStore('trips',{keyPath:'id'});r.onsuccess=()=>{this.db=r.result;ok(this.db)};r.onerror=()=>no(r.error)}catch(e){no(e)}})},
@@ -778,7 +796,7 @@ $('trips').addEventListener('click',async e=>{const b=e.target.closest('button')
   if(b.id==='tsavecur'){await saveTrip();openTrips();return}
   const all=async()=>{try{return await LIB.all()}catch(err){return[]}};
   if(b.dataset.topen){const r=(await all()).find(x=>x.id===b.dataset.topen);if(!r)return;if(r.id!==S.id)stash();load({...r.data,id:r.id});save();$('trips').classList.remove('on');toast('Opened '+r.name)}
-  if(b.dataset.tshare){const r=(await all()).find(x=>x.id===b.dataset.tshare);if(!r)return;const t=JSON.parse(JSON.stringify(r.data));const f=t.f||{};t.f={start:f.start||'',buf:f.buf,otime:f.otime,notes:f.notes||''};delete t.id;give((r.name||'trip').replace(/[^\w-]+/g,'-').toLowerCase()+'.trailplan.json',JSON.stringify({trailplanner:1,version:'0.261110',trip:t}))}
+  if(b.dataset.tshare){const r=(await all()).find(x=>x.id===b.dataset.tshare);if(!r)return;const t=JSON.parse(JSON.stringify(r.data));const f=t.f||{};t.f={start:f.start||'',buf:f.buf,otime:f.otime,notes:f.notes||''};delete t.id;give((r.name||'trip').replace(/[^\w-]+/g,'-').toLowerCase()+'.trailplan.json',JSON.stringify({trailplanner:1,version:'0.261111',trip:t}))}
   if(b.dataset.tdel){if(b.dataset.armed!=='1'){b.dataset.armed='1';b.textContent='Tap again to delete';setTimeout(()=>{if(b.isConnected){b.dataset.armed='';b.textContent='Delete'}},3000);return}
     await LIB.del(b.dataset.tdel).catch(()=>{});if(b.dataset.tdel===S.id){delete S.id;save();head()}toast('Trip deleted');openTrips()}});
 $('tnew').onclick=()=>{stash();load({name:'',legs:[],camps:[],f:{},units:S.units});save();$('trips').classList.remove('on');toast('New trip started. Import a route to begin.')};
