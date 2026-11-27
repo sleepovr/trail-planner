@@ -10,8 +10,8 @@ android {
         applicationId 'com.trailplanner.beta'
         minSdk 26
         targetSdk 34
-        versionCode 261116
-        versionName '0.261116'
+        versionCode 261117
+        versionName '0.261117'
     }
 
     // Fixed beta signing key, so each new build installs over the last one

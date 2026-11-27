@@ -55,7 +55,7 @@ public class MainActivity extends Activity {
     private static final String HOME = "https://appassets.androidplatform.net/assets/index.html";
     private static final int PICK_FILE = 42;
     private static final int MAX_BYTES = 25 * 1024 * 1024;
-    private static final String UA = "TrailPlanner/0.261116 (Android; personal hiking trip planner)";
+    private static final String UA = "TrailPlanner/0.261117 (Android; personal hiking trip planner)";
     private static final Pattern TILE_PATH = Pattern.compile("^/tiles/(\\d{1,2})/(\\d{1,6})/(\\d{1,6})\\.png$");
     private static final long TILE_REFRESH_MS = 60L * 24 * 3600 * 1000; // re-check a cached tile after 60 days
     // OpenTopoMap is a volunteer-run server: never more than 2 downloads at once
@@ -339,7 +339,7 @@ public class MainActivity extends Activity {
     }
 
     private Fetched get(String start) throws IOException {
-        return get(start, "Mozilla/5.0 (Linux; Android) TrailPlanner/0.261116");
+        return get(start, "Mozilla/5.0 (Linux; Android) TrailPlanner/0.261117");
     }
 
     private Fetched get(String start, String agent) throws IOException {

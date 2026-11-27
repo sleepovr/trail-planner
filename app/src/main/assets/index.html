@@ -236,7 +236,7 @@ input[type=range]{border:0;padding:0;accent-color:var(--blaze);background:none}
   <div class="wpl" id="wplist"></div>
   <div class="opts"><button class="pri" id="wpok">Use ticked as campsites</button><button id="wpnone">None are campsites</button></div>
 </div></div>
-<footer class="band" style="padding-block:18px;color:var(--mut);font-size:13px"><div class="wrap">Trail Planner · beta v0.261116 · Times and distances are estimates. Always carry a map and tell someone your plan.</div></footer>
+<footer class="band" style="padding-block:18px;color:var(--mut);font-size:13px"><div class="wrap">Trail Planner · beta v0.261117 · Times and distances are estimates. Always carry a map and tell someone your plan.</div></footer>
 <div class="toast" id="toast" role="status"></div>
 
 <script src="jspdf.umd.min.js" onerror="this.remove()"></script>
@@ -775,7 +775,7 @@ $('tname').oninput=e=>{S.name=e.target.value;save()};
 $('tname').onblur=head;
 $('pkrefresh').onclick=()=>{if(S.parksDet)S.parksDet.key='';detectParks(true)};
 $('trip').addEventListener('change',e=>{if(e.target.id==='f-park'){S.f.park=e.target.value;save();drawPark()}});
-$('trip').addEventListener('input',e=>{FIELDS.forEach(k=>S.f[k]=$('f-'+k).value);if(e.target.id==='f-start'){CV=null;if(S.pace.hl)setBrk();save();all()}else{save();drawDays()}drawDates()});
+$('trip').addEventListener('input',e=>{if(e.target.closest('#party'))return;FIELDS.forEach(k=>S.f[k]=$('f-'+k).value);if(e.target.id==='f-start'){CV=null;if(S.pace.hl)setBrk();save();all()}else{save();drawDays()}drawDates()});
 function setUnits(u,quiet){S.units=u;$('u-km').setAttribute('aria-pressed',u==='km');$('u-mi').setAttribute('aria-pressed',u==='mi');if(!quiet){save();all();if(cur!=null)setCur(cur)}}
 $('u-km').onclick=()=>setUnits('km');$('u-mi').onclick=()=>setUnits('mi');
 
@@ -890,7 +890,7 @@ function makePDF(topoImg,mode){
   return doc.output('blob');
 }
 const slug=()=>(S.name||'trip').replace(/[^\w-]+/g,'-').replace(/^-|-$/g,'').toLowerCase()||'trip';
-const APPV='0.261116';const NB=window.AndroidBridge||null;
+const APPV='0.261117';const NB=window.AndroidBridge||null;
 const MIME={pdf:'application/pdf',json:'application/json',gpx:'application/gpx+xml'};
 async function give(name,data){if(NB){try{const blob=data instanceof Blob?data:new Blob([data]);const b64=await new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(String(r.result).split(',')[1]||'');r.onerror=no;r.readAsDataURL(blob)});
     NB.saveFile(name,b64,MIME[name.split('.').pop()]||'application/octet-stream')}catch(e){toast('Could not save the file')}return}
