@@ -236,7 +236,7 @@ input[type=range]{border:0;padding:0;accent-color:var(--blaze);background:none}
   <div class="wpl" id="wplist"></div>
   <div class="opts"><button class="pri" id="wpok">Use ticked as campsites</button><button id="wpnone">None are campsites</button></div>
 </div></div>
-<footer class="band" style="padding-block:18px;color:var(--mut);font-size:13px"><div class="wrap">Trail Planner · beta v0.261114 · Times and distances are estimates. Always carry a map and tell someone your plan.</div></footer>
+<footer class="band" style="padding-block:18px;color:var(--mut);font-size:13px"><div class="wrap">Trail Planner · beta v0.261115 · Times and distances are estimates. Always carry a map and tell someone your plan.</div></footer>
 <div class="toast" id="toast" role="status"></div>
 
 <script src="jspdf.umd.min.js" onerror="this.remove()"></script>
@@ -813,7 +813,7 @@ function makePDF(topoImg,mode){
   // header
   doc.setFillColor(20,53,45);doc.rect(0,0,PW,78,'F');
   txt(S.name||'Hiking trip',M,38,{s:22,b:1,c:[255,255,255]});
-  txt(`${EM?'Emergency plan for the contact at home':'Trip plan'} · ${dd.length} days · ${fd(a.dist)} · +${fe(a.up)} / −${fe(a.dn)}`,M,60,{s:10,c:[200,220,212]});
+  txt(`${EM?'Emergency plan for the contact at home':'Trip plan'} · ${dd.length} days · ${fd(a.dist)}${EM?'':` · +${fe(a.up)} / −${fe(a.dn)}`}`,M,60,{s:10,c:[200,220,212]});
   y=104;
   // call-for-help box with park numbers
   const parkBox=()=>{const plines=[];
@@ -851,14 +851,15 @@ function makePDF(topoImg,mode){
     if(topoImg)txt('Map: © OpenStreetMap contributors, SRTM · © OpenTopoMap (CC-BY-SA)',M,y+mh+9,{s:7,c:[120,130,126]});
     y+=mh+(topoImg?24:20)};
   const campLabel=(d,i)=>i<dd.length-1?d.to.name+(d.to.res?' (site '+d.to.res+')':''):d.to.name+' (trip ends)';
-  const dayTable=()=>{h2(EM?'Where they sleep each night':'Days at a glance');
-    const cols=[['Day',M],['Date',M+30],['Night at',M+96],['Camp GPS',M+262],['Dist',M+350],['Gain',M+398],['Time',M+452]];
+  const dayTable=()=>{h2(EM?'Planned daily campsites and trail distances':'Days at a glance');
+    const cw=EM?206:160,cols=EM?[['Day',M],['Date',M+30],['Planned campsite',M+96],['Camp GPS',M+308],['Trail dist',M+400],['Time',M+462]]:[['Day',M],['Date',M+30],['Night at',M+96],['Camp GPS',M+262],['Dist',M+350],['Gain',M+398],['Time',M+452]];
+    const cx=k=>cols.find(c=>c[0]===k)[1];
     const head=()=>{doc.setFillColor(240,243,241);doc.rect(M,y-11,PW-2*M,16,'F');cols.forEach(([c,x])=>txt(c,x+2,y,{s:8,b:1,c:[90,103,99]}));y+=17};
     head();
-    dd.forEach((d,i)=>{const h=Math.max(hgt(campLabel(d,i),160,9),hgt('x',80,8));if(need(h+8))head();
+    dd.forEach((d,i)=>{const h=Math.max(hgt(campLabel(d,i),cw,9),hgt('x',80,8));if(need(h+8))head();
       doc.setFillColor(...hex(COLORS[i%COLORS.length]));doc.rect(M,y-8,4,10,'F');
-      txt(String(i+1),cols[0][1]+10,y,{s:9,b:1});txt(dayDate(i),cols[1][1]+2,y,{s:9});txt(campLabel(d,i),cols[2][1]+2,y,{s:9,w:160});
-      txt(d.to.lat!=null&&i<dd.length-1?ll(d.to.lat,d.to.lon):'—',cols[3][1]+2,y,{s:8,w:86});txt(fd(d.dist),cols[4][1]+2,y,{s:9});txt('+'+fe(d.up),cols[5][1]+2,y,{s:9});txt(fh(withBrk(d.hrs)),cols[6][1]+2,y,{s:9});
+      txt(String(i+1),cols[0][1]+10,y,{s:9,b:1});txt(dayDate(i),cols[1][1]+2,y,{s:9});txt(campLabel(d,i),cols[2][1]+2,y,{s:9,w:cw});
+      txt(d.to.lat!=null&&i<dd.length-1?ll(d.to.lat,d.to.lon):'—',cx('Camp GPS')+2,y,{s:8,w:86});txt(fd(d.dist),cols[4][1]+2,y,{s:9});if(!EM)txt('+'+fe(d.up),cx('Gain')+2,y,{s:9});txt(fh(withBrk(d.hrs)),cx('Time')+2,y,{s:9});
       rule(y+h-3.5);y+=h+9})};
   const wholeProfile=()=>{if(!t.some(p=>p.ele!=null))return;need(150);h2('Elevation profile, whole trip');
     const ph=100,pw=PW-2*M,es=t.map(p=>p.ele??0),lo=Math.min(...es),hi=Math.max(...es),tot=D[D.length-1],X=d=>M+d/tot*pw,Y=e=>y+ph-(e-lo)/((hi-lo)||1)*ph;
@@ -889,7 +890,7 @@ function makePDF(topoImg,mode){
   return doc.output('blob');
 }
 const slug=()=>(S.name||'trip').replace(/[^\w-]+/g,'-').replace(/^-|-$/g,'').toLowerCase()||'trip';
-const APPV='0.261114';const NB=window.AndroidBridge||null;
+const APPV='0.261115';const NB=window.AndroidBridge||null;
 const MIME={pdf:'application/pdf',json:'application/json',gpx:'application/gpx+xml'};
 async function give(name,data){if(NB){try{const blob=data instanceof Blob?data:new Blob([data]);const b64=await new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(String(r.result).split(',')[1]||'');r.onerror=no;r.readAsDataURL(blob)});
     NB.saveFile(name,b64,MIME[name.split('.').pop()]||'application/octet-stream')}catch(e){toast('Could not save the file')}return}
