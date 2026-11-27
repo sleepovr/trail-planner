@@ -1,0 +1,9 @@
+<resources>
+    <style name="AppTheme" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:colorPrimary">@color/spruce</item>
+        <item name="android:colorAccent">@color/blaze</item>
+        <item name="android:statusBarColor">@color/spruce</item>
+        <item name="android:navigationBarColor">@color/spruce</item>
+        <item name="android:windowBackground">@color/spruce</item>
+    </style>
+</resources>

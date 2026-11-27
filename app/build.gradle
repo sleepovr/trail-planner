@@ -1,0 +1,68 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.trailplanner.beta'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'com.trailplanner.beta'
+        minSdk 26
+        targetSdk 34
+        versionCode 1126
+        versionName '0.1126'
+    }
+
+    // Fixed beta signing key, so each new build installs over the last one
+    // and your trips stay on the phone. Fine for a private beta; use a real
+    // release key before publishing anywhere.
+    signingConfigs {
+        debug {
+            storeFile rootProject.file('keystore/beta-debug.keystore')
+            storePassword 'trailplanner'
+            keyAlias 'trailplanner'
+            keyPassword 'trailplanner'
+        }
+    }
+
+    buildTypes {
+        debug {
+            signingConfig signingConfigs.debug
+        }
+        release {
+            minifyEnabled false
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    implementation 'androidx.core:core:1.13.1'
+    implementation 'androidx.webkit:webkit:1.11.0'
+}
+
+// Bundle the PDF library inside the app so PDF export works with no signal.
+// Downloaded once, on the first build (needs internet then).
+def jspdfFile = file('src/main/assets/jspdf.umd.min.js')
+tasks.register('fetchJsPdf') {
+    outputs.file(jspdfFile)
+    onlyIf { !jspdfFile.exists() }
+    doLast {
+        try {
+            jspdfFile.parentFile.mkdirs()
+            new URL('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js').withInputStream { input ->
+                jspdfFile.withOutputStream { it << input }
+            }
+            logger.lifecycle('Bundled jsPDF into the app')
+        } catch (Exception e) {
+            jspdfFile.delete()
+            logger.warn('Could not download jsPDF; PDF export will need internet until the next build. ' + e.message)
+        }
+    }
+}
+preBuild.dependsOn 'fetchJsPdf'

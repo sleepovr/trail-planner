@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">Trail Planner</string>
+    <string name="import_label">Import to Trail Planner</string>
+</resources>

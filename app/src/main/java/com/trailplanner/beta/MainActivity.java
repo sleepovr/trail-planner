@@ -1,0 +1,403 @@
+package com.trailplanner.beta;
+
+import android.app.Activity;
+import android.content.ClipData;
+import android.content.ComponentName;
+import android.content.Intent;
+import android.database.Cursor;
+import android.net.Uri;
+import android.os.Bundle;
+import android.provider.OpenableColumns;
+import android.util.Base64;
+import android.webkit.JavascriptInterface;
+import android.webkit.ValueCallback;
+import android.webkit.WebChromeClient;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+
+import androidx.core.content.FileProvider;
+import androidx.webkit.WebViewAssetLoader;
+
+import org.json.JSONObject;
+
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * Trail Planner beta: the planner page runs in a WebView served from the app's assets.
+ * A small bridge adds what a web page can't do on its own:
+ *  - receive routes shared from Suunto (a link or a GPX/FIT file),
+ *  - fetch a route from a share link,
+ *  - hand the PDF / trip file to Android's share menu.
+ */
+public class MainActivity extends Activity {
+
+    private static final String HOME = "https://appassets.androidplatform.net/assets/index.html";
+    private static final int PICK_FILE = 42;
+    private static final int MAX_BYTES = 25 * 1024 * 1024;
+
+    private WebView web;
+    private ValueCallback<Uri[]> fileCallback;
+    private boolean pageReady = false;
+    private final List<String> pendingJs = new ArrayList<>();
+    private final ExecutorService io = Executors.newSingleThreadExecutor();
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        web = new WebView(this);
+        setContentView(web);
+
+        WebSettings s = web.getSettings();
+        s.setJavaScriptEnabled(true);
+        s.setDomStorageEnabled(true);
+        s.setDatabaseEnabled(true);
+        s.setAllowFileAccess(false);
+        s.setAllowContentAccess(false);
+
+        final WebViewAssetLoader assets = new WebViewAssetLoader.Builder()
+                .addPathHandler("/assets/", new WebViewAssetLoader.AssetsPathHandler(this))
+                .build();
+
+        web.setWebViewClient(new WebViewClient() {
+            @Override
+            public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+                return assets.shouldInterceptRequest(request.getUrl());
+            }
+
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                Uri u = request.getUrl();
+                if ("appassets.androidplatform.net".equals(u.getHost())) return false;
+                // Links to other sites open in the phone's browser
+                try {
+                    startActivity(new Intent(Intent.ACTION_VIEW, u));
+                } catch (Exception ignored) {
+                }
+                return true;
+            }
+
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                pageReady = true;
+                for (String js : pendingJs) web.evaluateJavascript(js, null);
+                pendingJs.clear();
+            }
+        });
+
+        web.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams params) {
+                if (fileCallback != null) fileCallback.onReceiveValue(null);
+                fileCallback = callback;
+                Intent pick = new Intent(Intent.ACTION_GET_CONTENT);
+                pick.addCategory(Intent.CATEGORY_OPENABLE);
+                pick.setType("*/*"); // GPX and FIT files often have no proper type on Android
+                try {
+                    startActivityForResult(Intent.createChooser(pick, "Choose a file"), PICK_FILE);
+                    return true;
+                } catch (Exception e) {
+                    fileCallback = null;
+                    return false;
+                }
+            }
+        });
+
+        web.addJavascriptInterface(new Bridge(), "AndroidBridge");
+        web.loadUrl(HOME);
+        handleIntent(getIntent());
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        handleIntent(intent);
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        if (requestCode == PICK_FILE) {
+            if (fileCallback != null) {
+                Uri[] result = null;
+                if (resultCode == RESULT_OK && data != null && data.getData() != null) {
+                    result = new Uri[]{data.getData()};
+                }
+                fileCallback.onReceiveValue(result);
+                fileCallback = null;
+            }
+            return;
+        }
+        super.onActivityResult(requestCode, resultCode, data);
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (web != null && web.canGoBack()) web.goBack();
+        else super.onBackPressed();
+    }
+
+    @Override
+    protected void onDestroy() {
+        io.shutdownNow();
+        super.onDestroy();
+    }
+
+    // ---------- incoming shares ----------
+
+    @SuppressWarnings("deprecation")
+    private void handleIntent(Intent intent) {
+        if (intent == null || intent.getAction() == null) return;
+        String action = intent.getAction();
+        if (Intent.ACTION_SEND.equals(action)) {
+            Uri stream = intent.getParcelableExtra(Intent.EXTRA_STREAM);
+            if (stream != null) {
+                importUri(stream);
+            } else {
+                String text = intent.getStringExtra(Intent.EXTRA_TEXT);
+                String url = firstUrl(text);
+                if (url != null) {
+                    fetchUrl(url);
+                } else if (text != null && text.contains("<gpx")) {
+                    deliver("Shared route.gpx", text.getBytes(StandardCharsets.UTF_8));
+                } else {
+                    error("Nothing to import in what was shared.");
+                }
+            }
+        } else if (Intent.ACTION_VIEW.equals(action)) {
+            Uri data = intent.getData();
+            if (data != null) {
+                String scheme = data.getScheme();
+                if ("http".equals(scheme) || "https".equals(scheme)) fetchUrl(data.toString());
+                else importUri(data);
+            }
+        }
+        // Don't import the same share again if the activity is recreated
+        setIntent(new Intent(Intent.ACTION_MAIN));
+    }
+
+    private void importUri(final Uri uri) {
+        io.submit(() -> {
+            try (InputStream in = getContentResolver().openInputStream(uri)) {
+                if (in == null) throw new IOException("can't open file");
+                deliver(displayName(uri), readAll(in));
+            } catch (Exception e) {
+                error("Couldn't open that file: " + e.getMessage());
+            }
+        });
+    }
+
+    private String displayName(Uri uri) {
+        String name = null;
+        try (Cursor c = getContentResolver().query(uri, new String[]{OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+            if (c != null && c.moveToFirst()) name = c.getString(0);
+        } catch (Exception ignored) {
+        }
+        if (name == null) name = uri.getLastPathSegment();
+        return name == null ? "route.gpx" : name;
+    }
+
+    // ---------- route links ----------
+
+    void fetchUrl(final String url) {
+        if (url == null || !(url.startsWith("https://") || url.startsWith("http://"))) {
+            error("That doesn't look like a web link.");
+            return;
+        }
+        status("Fetching route…");
+        io.submit(() -> {
+            try {
+                Fetched first = get(url);
+                if (looksLikeTrack(first.body)) {
+                    deliver(nameFor(first), first.body);
+                    return;
+                }
+                // A share page: look for a link to the GPX download on it
+                String html = new String(first.body, StandardCharsets.UTF_8);
+                for (String candidate : gpxLinks(html, first.finalUrl)) {
+                    try {
+                        Fetched f = get(candidate);
+                        if (looksLikeTrack(f.body)) {
+                            deliver(nameFor(f), f.body);
+                            return;
+                        }
+                    } catch (Exception ignored) {
+                    }
+                }
+                error("Couldn't find a route file at that link. Open it in your browser, download the GPX, then use Import route.");
+            } catch (Exception e) {
+                error("Couldn't fetch that link (" + e.getMessage() + "). Check your connection, or download the GPX and use Import route.");
+            }
+        });
+    }
+
+    private static class Fetched {
+        byte[] body;
+        String finalUrl;
+        String disposition;
+    }
+
+    private Fetched get(String start) throws IOException {
+        String current = start;
+        for (int hop = 0; hop < 8; hop++) {
+            HttpURLConnection c = (HttpURLConnection) new URL(current).openConnection();
+            c.setInstanceFollowRedirects(false);
+            c.setConnectTimeout(15000);
+            c.setReadTimeout(30000);
+            c.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android) TrailPlanner/0.1126");
+            c.setRequestProperty("Accept", "application/gpx+xml,application/xml,text/html,*/*");
+            int code = c.getResponseCode();
+            if (code == 301 || code == 302 || code == 303 || code == 307 || code == 308) {
+                String loc = c.getHeaderField("Location");
+                c.disconnect();
+                if (loc == null) throw new IOException("redirect without a location");
+                current = new URL(new URL(current), loc).toString();
+                if (!current.startsWith("http")) throw new IOException("unsupported redirect");
+                continue;
+            }
+            if (code >= 400) {
+                c.disconnect();
+                throw new IOException("HTTP " + code);
+            }
+            Fetched f = new Fetched();
+            try (InputStream in = c.getInputStream()) {
+                f.body = readAll(in);
+            }
+            f.finalUrl = current;
+            f.disposition = c.getHeaderField("Content-Disposition");
+            c.disconnect();
+            return f;
+        }
+        throw new IOException("too many redirects");
+    }
+
+    private static boolean looksLikeTrack(byte[] b) {
+        if (b == null || b.length < 12) return false;
+        if (b[8] == '.' && b[9] == 'F' && b[10] == 'I' && b[11] == 'T') return true;
+        String head = new String(b, 0, Math.min(b.length, 4000), StandardCharsets.UTF_8).replace("\uFEFF", "").trim();
+        if (head.startsWith("<?xml") || head.startsWith("<gpx")) return head.contains("<gpx");
+        return head.startsWith("{") && head.contains("\"coordinates\"");
+    }
+
+    private static List<String> gpxLinks(String html, String base) {
+        List<String> out = new ArrayList<>();
+        String text = html.replace("\\/", "/").replace("\\u002F", "/").replace("\\u002f", "/").replace("&amp;", "&");
+        Pattern p = Pattern.compile("[\"'(]((?:https?:)?//[^\"'\\s<>()]*gpx[^\"'\\s<>()]*|/[^\"'\\s<>()]*gpx[^\"'\\s<>()]*)[\"')]",
+                Pattern.CASE_INSENSITIVE);
+        Matcher m = p.matcher(text);
+        while (m.find() && out.size() < 6) {
+            try {
+                String u = new URL(new URL(base), m.group(1)).toString();
+                if (u.startsWith("http") && !out.contains(u)) out.add(u);
+            } catch (Exception ignored) {
+            }
+        }
+        return out;
+    }
+
+    private static String nameFor(Fetched f) {
+        String name = null;
+        if (f.disposition != null) {
+            Matcher m = Pattern.compile("filename\\*?=(?:UTF-8'')?\"?([^\";]+)\"?", Pattern.CASE_INSENSITIVE).matcher(f.disposition);
+            if (m.find()) name = m.group(1);
+        }
+        if (name == null) {
+            String path = Uri.parse(f.finalUrl).getLastPathSegment();
+            name = (path == null || path.isEmpty()) ? "Shared route" : path;
+        }
+        boolean fit = f.body.length > 12 && f.body[8] == '.' && f.body[9] == 'F';
+        String lower = name.toLowerCase();
+        if (!lower.endsWith(".gpx") && !lower.endsWith(".fit") && !lower.endsWith(".json") && !lower.endsWith(".geojson")) {
+            name = name + (fit ? ".fit" : ".gpx");
+        }
+        return name;
+    }
+
+    private static String firstUrl(String text) {
+        if (text == null) return null;
+        Matcher m = Pattern.compile("https?://\\S+").matcher(text);
+        return m.find() ? m.group().replaceAll("[)\\].,;]+$", "") : null;
+    }
+
+    private static byte[] readAll(InputStream in) throws IOException {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        byte[] buf = new byte[16384];
+        int n;
+        while ((n = in.read(buf)) > 0) {
+            out.write(buf, 0, n);
+            if (out.size() > MAX_BYTES) throw new IOException("file too large");
+        }
+        return out.toByteArray();
+    }
+
+    // ---------- talking to the page ----------
+
+    private void deliver(String name, byte[] bytes) {
+        String b64 = Base64.encodeToString(bytes, Base64.NO_WRAP);
+        js("window.__nativeImport&&window.__nativeImport(" + JSONObject.quote(name) + "," + JSONObject.quote(b64) + ")");
+    }
+
+    private void status(String msg) {
+        js("window.__nativeStatus&&window.__nativeStatus(" + JSONObject.quote(msg) + ")");
+    }
+
+    private void error(String msg) {
+        js("window.__nativeError&&window.__nativeError(" + JSONObject.quote(msg) + ")");
+    }
+
+    private void js(final String code) {
+        runOnUiThread(() -> {
+            if (pageReady) web.evaluateJavascript(code, null);
+            else pendingJs.add(code);
+        });
+    }
+
+    /** Methods the page can call as window.AndroidBridge.* */
+    private class Bridge {
+        @JavascriptInterface
+        public void saveFile(String name, String base64, String mime) {
+            try {
+                byte[] data = Base64.decode(base64, Base64.DEFAULT);
+                File dir = new File(getCacheDir(), "exports");
+                if (!dir.exists() && !dir.mkdirs()) throw new IOException("no storage");
+                String safe = name.replaceAll("[^A-Za-z0-9._-]", "_");
+                File file = new File(dir, safe);
+                try (FileOutputStream out = new FileOutputStream(file)) {
+                    out.write(data);
+                }
+                Uri uri = FileProvider.getUriForFile(MainActivity.this, getPackageName() + ".files", file);
+                Intent send = new Intent(Intent.ACTION_SEND);
+                send.setType(mime == null || mime.isEmpty() ? "application/octet-stream" : mime);
+                send.putExtra(Intent.EXTRA_STREAM, uri);
+                send.putExtra(Intent.EXTRA_SUBJECT, safe);
+                send.setClipData(ClipData.newRawUri(safe, uri));
+                send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                final Intent chooser = Intent.createChooser(send, "Send or save " + safe);
+                chooser.putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS,
+                        new ComponentName[]{new ComponentName(MainActivity.this, MainActivity.class)});
+                runOnUiThread(() -> startActivity(chooser));
+            } catch (Exception e) {
+                error("Couldn't save the file: " + e.getMessage());
+            }
+        }
+
+        @JavascriptInterface
+        public void fetchUrl(String url) {
+            MainActivity.this.fetchUrl(url);
+        }
+    }
+}
