@@ -1,7 +1,12 @@
-# Trail Planner beta v0.261117 (Android)
+# Trail Planner beta v0.261118 (Android)
 
 Plan multi-day hikes from your Suunto routes: campsites, daily distance, climbing and time,
 your own pace, and a PDF for your emergency contact.
+
+## What's new in 0.261118
+
+- Communication devices: their own section with brand (Garmin inReach, ZOLEO, SPOT, other), model, IMEI or ESN, registered account email, who carries it and a map or messaging link. Shown in its own box on both PDFs with the SOS monitoring centre for that brand. Share trip leaves device details out.
+- Gear field now holds only gear SAR should know about.
 
 ## What's new in 0.261117
 
@@ -91,5 +96,5 @@ Map data © OpenStreetMap contributors, SRTM; map style © OpenTopoMap (CC-BY-SA
 ## Updating the planner
 
 The whole planner is one file: `app/src/main/assets/index.html`. Replace it and press Run again.
-Version is set in `app/build.gradle` (`versionName '0.261117'`, `versionCode 261117`);
+Version is set in `app/build.gradle` (`versionName '0.261118'`, `versionCode 261118`);
 raise both for each new beta.

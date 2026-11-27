@@ -199,7 +199,10 @@ input[type=range]{border:0;padding:0;accent-color:var(--blaze);background:none}
       <div class="btns" style="margin-top:8px"><button type="button" id="addp">Add person</button></div>
       <p class="note" style="margin:4px 0 0">Everyone on the trip, with their own emergency contact. Shown on the emergency PDF; Share trip sends names only.</p></div>
     <label>Vehicle and where it's parked<input id="f-vehicle" placeholder="Grey Tacoma, plate ABC 123 · trailhead lot"></label>
-    <label>Gear and comms<input id="f-gear" placeholder="inReach, 2-person tent (orange), stove"></label>
+    <label>Gear SAR should know about<input id="f-gear" placeholder="2-person tent (orange), red rain jacket"></label>
+    <div class="full"><div style="font-size:14px;font-weight:600;margin-bottom:6px">Communication devices</div><div class="ppl" id="comms"></div>
+      <div class="btns" style="margin-top:8px"><button type="button" id="addc">Add device</button></div>
+      <p class="note" style="margin:4px 0 0">Satellite messengers carried on the trip. Brand, IMEI and the account email let search and rescue reach the device even if SOS was never pressed. Printed on both PDFs; Share trip leaves them out.</p></div>
     <div class="full pkbox"><label>Park emergency numbers<select id="f-park"></select></label>
       <p class="note" id="pkstat" style="margin:4px 0 0"></p>
       <div id="pklines"></div>
@@ -236,7 +239,7 @@ input[type=range]{border:0;padding:0;accent-color:var(--blaze);background:none}
   <div class="wpl" id="wplist"></div>
   <div class="opts"><button class="pri" id="wpok">Use ticked as campsites</button><button id="wpnone">None are campsites</button></div>
 </div></div>
-<footer class="band" style="padding-block:18px;color:var(--mut);font-size:13px"><div class="wrap">Trail Planner · beta v0.261117 · Times and distances are estimates. Always carry a map and tell someone your plan.</div></footer>
+<footer class="band" style="padding-block:18px;color:var(--mut);font-size:13px"><div class="wrap">Trail Planner · beta v0.261118 · Times and distances are estimates. Always carry a map and tell someone your plan.</div></footer>
 <div class="toast" id="toast" role="status"></div>
 
 <script src="jspdf.umd.min.js" onerror="this.remove()"></script>
@@ -439,7 +442,21 @@ function drawParty(){migrateParty();const el=$('party');if(!el)return;
 $('addp').onclick=()=>{migrateParty();S.party.push({id:newId(),n:''});save();drawParty();const ins=$('party').querySelectorAll('input[data-k="n"]');ins[ins.length-1]?.focus()};
 $('party').addEventListener('input',e=>{const t=e.target;if(!t.dataset.pid)return;const p=S.party.find(p=>p.id===t.dataset.pid);if(!p)return;p[t.dataset.k]=t.value;save();if(t.dataset.k==='dob'||t.dataset.k==='n'){const h=t.closest('.pcard').querySelector('.phead span');const a=ageOn(p.dob);h.textContent=(p.n||'Person')+(a!==''?' · age '+a:'')}});
 $('party').addEventListener('click',e=>{const id=e.target.dataset.prm;if(!id)return;const b=e.target;if(b.dataset.armed!=='1'){b.dataset.armed='1';b.textContent='Tap again to remove';setTimeout(()=>{if(b.isConnected){b.dataset.armed='';b.textContent='Remove'}},3000);return}S.party=S.party.filter(p=>p.id!==id);save();drawParty()});
-function drawDates(){drawPark();drawParty();{const g=$('f-tzn');if(g)g.textContent=S.track.length?(S.f.tz&&S.f.tz!=='auto'?'':'Guessed: '+(TZN[guessTZ()]||guessTZ())):''}const t=tripDates(),fmt=d=>d.toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric',year:'numeric'});
+const CBRAND={inreach:['Garmin inReach','IMEI','Garmin Response'],zoleo:['ZOLEO','IMEI','Global Rescue'],spot:['SPOT','ESN','FocusPoint International'],other:['Other','Device ID','']};
+const cMeta=c=>CBRAND[c.b]||CBRAND.other;
+function migrateComms(){if(!Array.isArray(S.comms)){S.comms=[];const g=S.f.gear||'';const m=g.match(/in ?reach|zoleo|\bspot\b/i);if(m){const b=/zoleo/i.test(m[0])?'zoleo':/spot/i.test(m[0])?'spot':'inreach';S.comms.push({id:newId(),b})}}}
+function drawComms(){migrateComms();const el=$('comms');if(!el)return;
+  if(!S.comms.length){el.innerHTML='<p class="note" style="margin:0">No device added.</p>';return}
+  const names=(S.party||[]).map(p=>p.n).filter(Boolean);
+  const F=(c,k,lab,type,ph,full)=>`<label${full?' class="full"':''}>${lab}<input data-cid="${esc(c.id)}" data-k="${k}" type="${type||'text'}" value="${esc(c[k]||'')}" placeholder="${ph||''}"${k==='by'&&names.length?' list="cby"':''}></label>`;
+  el.innerHTML=(names.length?`<datalist id="cby">${names.map(n=>`<option value="${esc(n)}">`).join('')}</datalist>`:'')+S.comms.map((c,i)=>{const M=cMeta(c);return`<div class="pcard"><div class="phead"><span>${esc(M[0]==='Other'?(c.model||'Device '+(i+1)):M[0]+(c.model?' '+c.model:''))}</span><button type="button" class="x" data-crm="${esc(c.id)}" aria-label="Remove device">Remove</button></div>`+
+    `<label>Brand<select data-cid="${esc(c.id)}" data-k="b">${Object.entries(CBRAND).map(([k,v])=>`<option value="${k}"${(c.b||'inreach')===k?' selected':''}>${v[0]}</option>`).join('')}</select></label>`+
+    F(c,'model','Model','text','Mini 2, Messenger Plus…')+F(c,'imei',M[1],'text',M[1]==='ESN'?'Electronic serial number':'15 digits, on the device or in its account')+F(c,'email','Registered account email','email')+F(c,'by','Carried by','text','Name')+F(c,'link','Map or messaging link','url','MapShare, Location Share+ or shared page',false)+(M[2]?`<p class="note full" style="margin:0">SOS from this device goes to ${M[2]}.</p>`:'')+'</div>'}).join('')}
+$('addc').onclick=()=>{migrateComms();S.comms.push({id:newId(),b:'inreach'});save();drawComms();$('comms').querySelectorAll('input[data-k="imei"]')[S.comms.length-1]?.focus()};
+$('comms').addEventListener('input',e=>{const t=e.target;if(!t.dataset.cid||t.tagName==='SELECT')return;const c=S.comms.find(c=>c.id===t.dataset.cid);if(!c)return;c[t.dataset.k]=t.value.trim();save()});
+$('comms').addEventListener('change',e=>{const t=e.target;if(t.tagName!=='SELECT')return;const c=S.comms.find(c=>c.id===t.dataset.cid);if(!c)return;c.b=t.value;save();drawComms()});
+$('comms').addEventListener('click',e=>{const id=e.target.dataset.crm;if(!id)return;const b=e.target;if(b.dataset.armed!=='1'){b.dataset.armed='1';b.textContent='Tap again to remove';setTimeout(()=>{if(b.isConnected){b.dataset.armed='';b.textContent='Remove'}},3000);return}S.comms=S.comms.filter(c=>c.id!==id);save();drawComms()});
+function drawDates(){drawPark();drawParty();drawComms();{const g=$('f-tzn');if(g)g.textContent=S.track.length?(S.f.tz&&S.f.tz!=='auto'?'':'Guessed: '+(TZN[guessTZ()]||guessTZ())):''}const t=tripDates(),fmt=d=>d.toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric',year:'numeric'});
   $('f-end').textContent=t?`${fmt(t.end)} · ${t.n} day${t.n>1?'s':''}, ${t.n-1} night${t.n===2?'':'s'}`:(S.f.start?'Load a route first':'Set a start date');
   $('f-over').classList.toggle('off',!t);$('f-over').textContent=t?t.ov.toLocaleString(undefined,{weekday:'long',month:'long',day:'numeric',hour:'numeric',minute:'2-digit'}):'Worked out from your start date and nights'}
 function sunTimes(y,m,d,lat,lon){const r=Math.PI/180,J0=Date.UTC(y,m-1,d)/864e5+2440587.5,n=Math.ceil(J0-2451545+.0008),Js=n-lon/360,M=(357.5291+.98560028*Js)%360,C=1.9148*Math.sin(M*r)+.02*Math.sin(2*M*r)+.0003*Math.sin(3*M*r),L=(M+C+282.9372)%360,Jt=2451545+Js+.0053*Math.sin(M*r)-.0069*Math.sin(2*L*r),sd=Math.sin(L*r)*Math.sin(23.4397*r),cd=Math.cos(Math.asin(sd)),cw=(Math.sin(-.833*r)-Math.sin(lat*r)*sd)/(Math.cos(lat*r)*cd);
@@ -775,7 +792,7 @@ $('tname').oninput=e=>{S.name=e.target.value;save()};
 $('tname').onblur=head;
 $('pkrefresh').onclick=()=>{if(S.parksDet)S.parksDet.key='';detectParks(true)};
 $('trip').addEventListener('change',e=>{if(e.target.id==='f-park'){S.f.park=e.target.value;save();drawPark()}});
-$('trip').addEventListener('input',e=>{if(e.target.closest('#party'))return;FIELDS.forEach(k=>S.f[k]=$('f-'+k).value);if(e.target.id==='f-start'){CV=null;if(S.pace.hl)setBrk();save();all()}else{save();drawDays()}drawDates()});
+$('trip').addEventListener('input',e=>{if(e.target.closest('#party')||e.target.closest('#comms'))return;FIELDS.forEach(k=>S.f[k]=$('f-'+k).value);if(e.target.id==='f-start'){CV=null;if(S.pace.hl)setBrk();save();all()}else{save();drawDays()}drawDates()});
 function setUnits(u,quiet){S.units=u;$('u-km').setAttribute('aria-pressed',u==='km');$('u-mi').setAttribute('aria-pressed',u==='mi');if(!quiet){save();all();if(cur!=null)setCur(cur)}}
 $('u-km').onclick=()=>setUnits('km');$('u-mi').onclick=()=>setUnits('mi');
 
@@ -825,7 +842,7 @@ function makePDF(topoImg,mode){
     plines.forEach(([l,n,h],i)=>{txt(l,M+10,by,{s:9.5,b:h,c:[120,40,0],w:n?360:PW-2*M-20});if(n){doc.setFont('helvetica','bold');doc.setFontSize(10);txt(n,PW-M-10-doc.getTextWidth(n),by,{s:10,b:1,c:[160,50,0]})}by+=ph[i]});
     y+=bh+6};
   const keyFacts=()=>{const kv=[['Start date',f.start?new Date(f.start+'T12:00').toLocaleDateString(undefined,{dateStyle:'full'}):''],['Planned exit',TD?TD.end.toLocaleDateString(undefined,{dateStyle:'full'})+` (${TD.n} days, ${TD.n-1} nights)`:''],[isLoop()?'Trailhead (loop)':'Start trailhead',thName('start')+' · '+ll(t[0].lat,t[0].lon)],...(isLoop()?[]:[['Finish trailhead',thName('end')+' · '+ll(t[t.length-1].lat,t[t.length-1].lon)]])];
-    if(EM)kv.push(['Emergency contact',[f.contact,f.cphone].filter(Boolean).join(' · ')],['Vehicle',f.vehicle],['Gear / comms',f.gear]);
+    if(EM)kv.push(['Emergency contact',[f.contact,f.cphone].filter(Boolean).join(' · ')],['Vehicle',f.vehicle],['Gear',f.gear]);
     kv.forEach(([k,v])=>{const hh=Math.max(14,hgt(v,PW-2*M-110,10))+2;need(hh);txt(k,M,y,{s:9,b:1,c:[90,103,99]});txt(v,M+110,y,{s:10,w:PW-2*M-110});y+=hh})};
   const partyTable=()=>{const P=(S.party||[]).filter(p=>p.n||p.ph||p.med);if(!P.length&&!(S.f.party||'').trim())return;
     h2('Party');
@@ -836,6 +853,10 @@ function makePDF(topoImg,mode){
     P.forEach(p=>{const ec=[p.ecn,p.ecp].filter(Boolean).join(' · ');const vals={Name:p.n,Age:ageOn(p.dob),Phone:p.ph,'Medical notes':p.med,'Their emergency contact':ec};
       const h=Math.max(...cols.map(([c,,w])=>hgt(vals[c],w-6,9)));if(need(h+8))head();
       cols.forEach(([c,x,w])=>txt(vals[c],M+x+2,y,{s:9,w:w-6,b:c==='Name'}));rule(y+h-3.5);y+=h+9});};
+  const commsBox=()=>{const C=(S.comms||[]).filter(c=>c.b||c.imei||c.email);if(!C.length)return;h2('Communication devices');
+    const rows=C.map(c=>{const M=cMeta(c);return[[M[0]==='Other'?(c.model||'Device'):M[0]+(c.model?' '+c.model:''),c.by?'Carried by '+c.by:''].filter(Boolean).join(' · '),[[M[1],c.imei],['Account email',c.email],['Map / messaging',c.link],['SOS monitoring',M[2]]].filter(x=>x[1])]});
+    rows.forEach(([head,kv])=>{const hh=20+kv.reduce((a,[,v])=>a+Math.max(13,hgt(v,PW-2*M-140,10)),0)+8;need(hh+6);doc.setFillColor(231,241,251);doc.rect(M,y-13,PW-2*M,hh,'F');txt(head,M+10,y+1,{s:10.5,b:1});let by=y+18;kv.forEach(([k,v])=>{txt(k,M+10,by,{s:9,b:1,c:[90,103,99]});const hv=txt(v,M+130,by,{s:k==='IMEI'||k==='ESN'?11:10,b:k==='IMEI'||k==='ESN',w:PW-2*M-140});by+=Math.max(13,hv)});y+=hh+4});
+    if(EM){need(14);y+=txt('If the party is overdue, give search and rescue these details: they can be used to reach the device even if SOS was never pressed.',M,y+2,{s:8.5,c:[90,103,99]})+4}};
   const mapBlock=()=>{const mw=PW-2*M,mh=topoImg?300:230;need(mh+30);
     if(topoImg){doc.addImage(topoImg.url,'JPEG',M,y,mw,mh)}
     const MP=topoImg?topoImg.fit:pdfFit(mw,mh),P=(la,lo)=>{const[wx,wy]=MW(la,lo);return[M+mw/2+(wx-MP.cx)*MP.k,y+mh/2+(wy-MP.cy)*MP.k]};
@@ -884,13 +905,13 @@ function makePDF(topoImg,mode){
   const waypoints=()=>{if(!S.pois.length)return;h2('Waypoints');
     S.pois.map(p=>({p,i:legOff(p.legId)+p.k})).sort((a,b)=>a.i-b.i).forEach(({p,i})=>{need(14);const di=S.camps.filter(c=>c.idx<=i).length;txt(p.name,M,y,{s:9,w:200});txt('Day '+(di+1)+' · '+fd(D[Math.min(i,D.length-1)])+' in',M+210,y,{s:9});txt(ll(p.lat,p.lon),M+330,y,{s:9});y+=14});y+=6};
   const notes=()=>{if(!f.notes)return;h2('Bail-out routes and notes');need(hgt(f.notes,PW-2*M,10));y+=txt(f.notes,M,y,{s:10})};
-  if(EM){parkBox();keyFacts();partyTable();y+=6;mapBlock();dayTable();notes();waypoints()}
-  else{keyFacts();y+=6;mapBlock();dayTable();wholeProfile();partyTable();notes();waypoints();h2('Emergency numbers and call-for-help time');y+=6;parkBox();daySections()}
+  if(EM){parkBox();keyFacts();partyTable();commsBox();y+=6;mapBlock();dayTable();notes();waypoints()}
+  else{keyFacts();y+=6;mapBlock();dayTable();wholeProfile();partyTable();commsBox();notes();waypoints();h2('Emergency numbers and call-for-help time');y+=6;parkBox();daySections()}
   const n=doc.getNumberOfPages();for(let i=1;i<=n;i++){doc.setPage(i);txt(`${EM?'Emergency plan':'Trip plan'} · generated ${new Date().toLocaleString()} · page ${i} of ${n} · distances and times are estimates`,M,770,{s:8,c:[120,130,126]})}
   return doc.output('blob');
 }
 const slug=()=>(S.name||'trip').replace(/[^\w-]+/g,'-').replace(/^-|-$/g,'').toLowerCase()||'trip';
-const APPV='0.261117';const NB=window.AndroidBridge||null;
+const APPV='0.261118';const NB=window.AndroidBridge||null;
 const MIME={pdf:'application/pdf',json:'application/json',gpx:'application/gpx+xml'};
 async function give(name,data){if(NB){try{const blob=data instanceof Blob?data:new Blob([data]);const b64=await new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(String(r.result).split(',')[1]||'');r.onerror=no;r.readAsDataURL(blob)});
     NB.saveFile(name,b64,MIME[name.split('.').pop()]||'application/octet-stream')}catch(e){toast('Could not save the file')}return}
@@ -898,7 +919,7 @@ async function give(name,data){if(NB){try{const blob=data instanceof Blob?data:n
   try{await dl.save({filename:name,data});toast('Saved '+name)}catch(e){if(e&&e.code==='declined')return;if(e&&e.code==='host_unavailable')$('pdfnote').textContent='This app can\'t save files. Open the page in a browser or on a computer.';else toast('Could not save the file')}}
 async function exportPdf(mode,btn){if(!S.track.length)return toast('Load a route first');if(!window.jspdf)return toast('PDF library did not load; check your connection');btn.disabled=true;if(topoOn)toast('Preparing the map…');try{const ti=await topoForPdf();give(slug()+(mode==='trip'?'-trip-plan.pdf':'-emergency-plan.pdf'),makePDF(ti,mode))}finally{btn.disabled=false}}
 $('pdf').onclick=()=>exportPdf('emergency',$('pdf'));$('pdftrip').onclick=()=>exportPdf('trip',$('pdftrip'));
-$('sharetrip').onclick=()=>{if(!S.track.length)return toast('Nothing to share yet');const t=tripData();t.party=(S.party||[]).map(p=>({id:p.id,n:p.n}));t.f={start:S.f.start||'',buf:S.f.buf,otime:S.f.otime,notes:S.f.notes||''};delete t.id;give(slug()+'.trailplan.json',JSON.stringify({trailplanner:1,version:APPV,trip:t}))};
+$('sharetrip').onclick=()=>{if(!S.track.length)return toast('Nothing to share yet');const t=tripData();t.party=(S.party||[]).map(p=>({id:p.id,n:p.n}));t.comms=[];t.f={start:S.f.start||'',buf:S.f.buf,otime:S.f.otime,notes:S.f.notes||''};delete t.id;give(slug()+'.trailplan.json',JSON.stringify({trailplanner:1,version:APPV,trip:t}))};
 
 const LIB={db:null,ls:false,
   open(){if(this.db)return Promise.resolve(this.db);return new Promise((ok,no)=>{try{const r=indexedDB.open('trailplanner',1);r.onupgradeneeded=()=>r.result.createObjectStore('trips',{keyPath:'id'});r.onsuccess=()=>{this.db=r.result;ok(this.db)};r.onerror=()=>no(r.error)}catch(e){no(e)}})},
@@ -922,7 +943,7 @@ $('trips').addEventListener('click',async e=>{const b=e.target.closest('button')
   if(b.id==='tsavecur'){await saveTrip();openTrips();return}
   const all=async()=>{try{return await LIB.all()}catch(err){return[]}};
   if(b.dataset.topen){const r=(await all()).find(x=>x.id===b.dataset.topen);if(!r)return;if(r.id!==S.id)stash();load({...r.data,id:r.id});save();$('trips').classList.remove('on');toast('Opened '+r.name)}
-  if(b.dataset.tshare){const r=(await all()).find(x=>x.id===b.dataset.tshare);if(!r)return;const t=JSON.parse(JSON.stringify(r.data));t.party=(t.party||[]).map(p=>({id:p.id,n:p.n}));const f=t.f||{};t.f={start:f.start||'',buf:f.buf,otime:f.otime,notes:f.notes||''};delete t.id;give((r.name||'trip').replace(/[^\w-]+/g,'-').toLowerCase()+'.trailplan.json',JSON.stringify({trailplanner:1,version:APPV,trip:t}))}
+  if(b.dataset.tshare){const r=(await all()).find(x=>x.id===b.dataset.tshare);if(!r)return;const t=JSON.parse(JSON.stringify(r.data));t.party=(t.party||[]).map(p=>({id:p.id,n:p.n}));t.comms=[];const f=t.f||{};t.f={start:f.start||'',buf:f.buf,otime:f.otime,notes:f.notes||''};delete t.id;give((r.name||'trip').replace(/[^\w-]+/g,'-').toLowerCase()+'.trailplan.json',JSON.stringify({trailplanner:1,version:APPV,trip:t}))}
   if(b.dataset.tdel){if(b.dataset.armed!=='1'){b.dataset.armed='1';b.textContent='Tap again to delete';setTimeout(()=>{if(b.isConnected){b.dataset.armed='';b.textContent='Delete'}},3000);return}
     await LIB.del(b.dataset.tdel).catch(()=>{});if(b.dataset.tdel===S.id){delete S.id;save();head()}toast('Trip deleted');openTrips()}});
 $('tnew').onclick=()=>{stash();load({name:'',legs:[],camps:[],f:{},units:S.units});save();$('trips').classList.remove('on');toast('New trip started. Import a route to begin.')};
