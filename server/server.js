@@ -99,7 +99,7 @@ async function guardedGet(start, { max = MAX_FETCH, hosts = null, accept = '*/*'
     const addr = await publicAddress(u.hostname);
     const res = await new Promise((ok, no) => {
       const lib = u.protocol === 'https:' ? https : http;
-      const r = lib.get(u, { headers: { 'User-Agent': UA, Accept: accept }, timeout: 30000, lookup: (h, o, cb) => cb(null, addr.address, addr.family) }, ok);
+      const r = lib.get(u, { headers: { 'User-Agent': UA, Accept: accept }, timeout: 30000, lookup: (h, o, cb) => (o && o.all) ? cb(null, [{ address: addr.address, family: addr.family }]) : cb(null, addr.address, addr.family) }, ok);
       r.on('timeout', () => r.destroy(new Error('timed out')));
       r.on('error', no);
     });
