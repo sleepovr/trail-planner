@@ -276,5 +276,12 @@ const server = http.createServer(async (req, res) => {
     if (!res.headersSent) json(res, e.status || 500, { error: e.status ? e.message : 'Server error' });
   }
 });
-fs.mkdirSync(path.join(DATA, 'users'), { recursive: true });
+try {
+  fs.mkdirSync(path.join(DATA, 'users'), { recursive: true });
+  const probe = path.join(DATA, '.write-test'); fs.writeFileSync(probe, 'ok'); fs.rmSync(probe);
+} catch (e) {
+  const uid = process.getuid ? process.getuid() : '?';
+  console.error(`\n*** Can't write to ${DATA} (${e.code || e.message}). The app runs as user ${uid}.\n*** On TrueNAS: Datasets > trippin > Permissions > Edit: owner user and group "apps" (568) with read, write and execute, then start the app again.\n`);
+  process.exit(1);
+}
 server.listen(PORT, () => log(`Trippin' in the Trees server ${VERSION} on port ${PORT}; data in ${DATA}; ${CF_TEAM ? 'Cloudflare Access: ' + CF_TEAM : 'Cloudflare Access not set'}${LOCAL_USER ? '; home-network user: ' + LOCAL_USER : ''}`));
