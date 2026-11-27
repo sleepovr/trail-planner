@@ -1,0 +1,27 @@
+name: Update park boundaries
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  parks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install shapely
+      - name: Download and simplify official park boundaries
+        run: python tools/build_parks.py
+      - name: Commit if changed
+        run: |
+          git config user.name "trail-planner-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add app/src/main/assets/parks.json
+          git diff --cached --quiet || git commit -m "Update park boundaries (official open data)"
+          git push
