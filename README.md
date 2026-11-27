@@ -1,4 +1,4 @@
-# Trail Planner beta v0.261111 (Android)
+# Trail Planner beta v0.261112 (Android)
 
 Plan multi-day hikes from your Suunto routes: campsites, daily distance, climbing and time,
 your own pace, and a PDF for your emergency contact.
@@ -66,5 +66,5 @@ Map data © OpenStreetMap contributors, SRTM; map style © OpenTopoMap (CC-BY-SA
 ## Updating the planner
 
 The whole planner is one file: `app/src/main/assets/index.html`. Replace it and press Run again.
-Version is set in `app/build.gradle` (`versionName '0.261111'`, `versionCode 261111`);
+Version is set in `app/build.gradle` (`versionName '0.261112'`, `versionCode 261112`);
 raise both for each new beta.
