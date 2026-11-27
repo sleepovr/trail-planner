@@ -236,7 +236,7 @@ input[type=range]{border:0;padding:0;accent-color:var(--blaze);background:none}
   <div class="wpl" id="wplist"></div>
   <div class="opts"><button class="pri" id="wpok">Use ticked as campsites</button><button id="wpnone">None are campsites</button></div>
 </div></div>
-<footer class="band" style="padding-block:18px;color:var(--mut);font-size:13px"><div class="wrap">Trail Planner · beta v0.261115 · Times and distances are estimates. Always carry a map and tell someone your plan.</div></footer>
+<footer class="band" style="padding-block:18px;color:var(--mut);font-size:13px"><div class="wrap">Trail Planner · beta v0.261116 · Times and distances are estimates. Always carry a map and tell someone your plan.</div></footer>
 <div class="toast" id="toast" role="status"></div>
 
 <script src="jspdf.umd.min.js" onerror="this.remove()"></script>
@@ -459,10 +459,10 @@ function dayLight(i,d){if(!S.f.start||!S.track.length)return null;const b=new Da
   const hs=(S.dstart&&S.dstart[i])||S.f.hstart||'08:00',st=zms(y,m,dd,hs,z),h=withBrk(d.hrs),fin=st+h*36e5,slow=st+h*1.15*36e5;
   const o={z,hs,st,fin,rise:sr.rise,set:ss.set,polar:sr.polar||ss.polar,lvl:'ok',msg:''};if(o.polar)return o;
   const M=ms=>{const n=Math.round(ms/6e4);return n<60?n+' min':Math.floor(n/60)+' h '+String(n%60).padStart(2,'0')+' min'};
-  if(fin>o.set){o.lvl='dark';o.msg=`Finishes about ${M(fin-o.set)} after sunset. Start earlier or shorten the day; carry a headlamp.`}
-  else if(slow>o.set){o.lvl='tight';o.msg=`Only ${M(o.set-fin)} of daylight to spare; a slow day ends after sunset.`}
-  else if(o.set-fin<36e5){o.lvl='tight';o.msg=`Only ${M(o.set-fin)} of daylight to spare.`}
-  if(o.rise-st>18e5){o.lvl=o.lvl==='ok'?'tight':o.lvl;o.msg=(o.msg?o.msg+' ':'')+`Starts ${M(o.rise-st)} before sunrise, in the dark.`}
+  o.short=[];if(fin>o.set){o.short.push('Ends after dark');o.lvl='dark';o.msg=`Finishes about ${M(fin-o.set)} after sunset. Start earlier or shorten the day; carry a headlamp.`}
+  else if(slow>o.set){o.short.push('Little light to spare');o.lvl='tight';o.msg=`Only ${M(o.set-fin)} of daylight to spare; a slow day ends after sunset.`}
+  else if(o.set-fin<36e5){o.short.push('Little light to spare');o.lvl='tight';o.msg=`Only ${M(o.set-fin)} of daylight to spare.`}
+  if(o.rise-st>18e5){o.short.push('Starts in the dark');o.lvl=o.lvl==='ok'?'tight':o.lvl;o.msg=(o.msg?o.msg+' ':'')+`Starts ${M(o.rise-st)} before sunrise, in the dark.`}
   o.spare=o.set-fin;return o}
 const dayDate=i=>{if(!S.f.start)return'';const d=new Date(S.f.start+'T12:00');d.setDate(d.getDate()+i);return d.toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'})};
 function nearest(lat,lon){let b=0,bd=1e18;S.track.forEach((p,i)=>{const d=hav(p,{lat,lon});if(d<bd){bd=d;b=i}});return[b,bd]}
@@ -852,14 +852,14 @@ function makePDF(topoImg,mode){
     y+=mh+(topoImg?24:20)};
   const campLabel=(d,i)=>i<dd.length-1?d.to.name+(d.to.res?' (site '+d.to.res+')':''):d.to.name+' (trip ends)';
   const dayTable=()=>{h2(EM?'Planned daily campsites and trail distances':'Days at a glance');
-    const cw=EM?206:160,cols=EM?[['Day',M],['Date',M+30],['Planned campsite',M+96],['Camp GPS',M+308],['Trail dist',M+400],['Time',M+462]]:[['Day',M],['Date',M+30],['Night at',M+96],['Camp GPS',M+262],['Dist',M+350],['Gain',M+398],['Time',M+452]];
+    const cw=EM?206:136,cols=EM?[['Day',M],['Date',M+30],['Planned campsite',M+96],['Camp GPS',M+308],['Trail dist',M+400],['Time',M+462]]:[['Day',M],['Date',M+30],['Night at',M+96],['Camp GPS',M+238],['Dist',M+322],['Gain',M+366],['Time',M+412],['Daylight',M+456]];
     const cx=k=>cols.find(c=>c[0]===k)[1];
     const head=()=>{doc.setFillColor(240,243,241);doc.rect(M,y-11,PW-2*M,16,'F');cols.forEach(([c,x])=>txt(c,x+2,y,{s:8,b:1,c:[90,103,99]}));y+=17};
     head();
-    dd.forEach((d,i)=>{const h=Math.max(hgt(campLabel(d,i),cw,9),hgt('x',80,8));if(need(h+8))head();
+    dd.forEach((d,i)=>{const DL=EM?null:dayLight(i,d),dlt=DL&&!DL.polar?['Sunset '+ftz(DL.set,DL.z),...(DL.short||[])]:[],h=Math.max(hgt(campLabel(d,i),cw,9),hgt('x',80,8),dlt.length*10.5);if(need(h+8))head();
       doc.setFillColor(...hex(COLORS[i%COLORS.length]));doc.rect(M,y-8,4,10,'F');
       txt(String(i+1),cols[0][1]+10,y,{s:9,b:1});txt(dayDate(i),cols[1][1]+2,y,{s:9});txt(campLabel(d,i),cols[2][1]+2,y,{s:9,w:cw});
-      txt(d.to.lat!=null&&i<dd.length-1?ll(d.to.lat,d.to.lon):'—',cx('Camp GPS')+2,y,{s:8,w:86});txt(fd(d.dist),cols[4][1]+2,y,{s:9});if(!EM)txt('+'+fe(d.up),cx('Gain')+2,y,{s:9});txt(fh(withBrk(d.hrs)),cx('Time')+2,y,{s:9});
+      txt(d.to.lat!=null&&i<dd.length-1?ll(d.to.lat,d.to.lon):'—',cx('Camp GPS')+2,y,{s:8,w:86});txt(fd(d.dist),cols[4][1]+2,y,{s:9});if(!EM)txt('+'+fe(d.up),cx('Gain')+2,y,{s:9});txt(fh(withBrk(d.hrs)),cx('Time')+2,y,{s:9});if(!EM)dlt.forEach((l,k)=>txt(l,cx('Daylight')+2,y+k*10.5,{s:8,b:k>0,c:k?(DL.lvl==='dark'?[160,48,10]:[138,74,0]):[20,32,29],w:118}));
       rule(y+h-3.5);y+=h+9})};
   const wholeProfile=()=>{if(!t.some(p=>p.ele!=null))return;need(150);h2('Elevation profile, whole trip');
     const ph=100,pw=PW-2*M,es=t.map(p=>p.ele??0),lo=Math.min(...es),hi=Math.max(...es),tot=D[D.length-1],X=d=>M+d/tot*pw,Y=e=>y+ph-(e-lo)/((hi-lo)||1)*ph;
@@ -885,12 +885,12 @@ function makePDF(topoImg,mode){
     S.pois.map(p=>({p,i:legOff(p.legId)+p.k})).sort((a,b)=>a.i-b.i).forEach(({p,i})=>{need(14);const di=S.camps.filter(c=>c.idx<=i).length;txt(p.name,M,y,{s:9,w:200});txt('Day '+(di+1)+' · '+fd(D[Math.min(i,D.length-1)])+' in',M+210,y,{s:9});txt(ll(p.lat,p.lon),M+330,y,{s:9});y+=14});y+=6};
   const notes=()=>{if(!f.notes)return;h2('Bail-out routes and notes');need(hgt(f.notes,PW-2*M,10));y+=txt(f.notes,M,y,{s:10})};
   if(EM){parkBox();keyFacts();partyTable();y+=6;mapBlock();dayTable();notes();waypoints()}
-  else{keyFacts();{const W=dd.map((d,i)=>[i,dayLight(i,d)]).filter(([,L])=>L&&L.lvl!=='ok');if(W.length){y+=4;const m=W.map(([i,L])=>`Day ${i+1} ${L.lvl==='dark'?'finishes after dark':'is tight on daylight'}`).join(' · ');const hh=hgt('Daylight: '+m,PW-2*M-20,9.5)+12;need(hh);doc.setFillColor(255,244,214);doc.rect(M,y-11,PW-2*M,hh,'F');txt('Daylight: '+m,M+10,y+1,{s:9.5,b:1,c:[138,74,0],w:PW-2*M-20});y+=hh}}y+=6;mapBlock();dayTable();wholeProfile();partyTable();notes();waypoints();h2('Emergency numbers and call-for-help time');y+=6;parkBox();daySections()}
+  else{keyFacts();y+=6;mapBlock();dayTable();wholeProfile();partyTable();notes();waypoints();h2('Emergency numbers and call-for-help time');y+=6;parkBox();daySections()}
   const n=doc.getNumberOfPages();for(let i=1;i<=n;i++){doc.setPage(i);txt(`${EM?'Emergency plan':'Trip plan'} · generated ${new Date().toLocaleString()} · page ${i} of ${n} · distances and times are estimates`,M,770,{s:8,c:[120,130,126]})}
   return doc.output('blob');
 }
 const slug=()=>(S.name||'trip').replace(/[^\w-]+/g,'-').replace(/^-|-$/g,'').toLowerCase()||'trip';
-const APPV='0.261115';const NB=window.AndroidBridge||null;
+const APPV='0.261116';const NB=window.AndroidBridge||null;
 const MIME={pdf:'application/pdf',json:'application/json',gpx:'application/gpx+xml'};
 async function give(name,data){if(NB){try{const blob=data instanceof Blob?data:new Blob([data]);const b64=await new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(String(r.result).split(',')[1]||'');r.onerror=no;r.readAsDataURL(blob)});
     NB.saveFile(name,b64,MIME[name.split('.').pop()]||'application/octet-stream')}catch(e){toast('Could not save the file')}return}
