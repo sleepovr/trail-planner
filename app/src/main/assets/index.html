@@ -223,7 +223,7 @@ input[type=range]{border:0;padding:0;accent-color:var(--blaze);background:none}
   <div class="wpl" id="wplist"></div>
   <div class="opts"><button class="pri" id="wpok">Use ticked as campsites</button><button id="wpnone">None are campsites</button></div>
 </div></div>
-<footer class="band" style="padding-block:18px;color:var(--mut);font-size:13px"><div class="wrap">Trail Planner · beta v0.261104 · Times and distances are estimates. Always carry a map and tell someone your plan.</div></footer>
+<footer class="band" style="padding-block:18px;color:var(--mut);font-size:13px"><div class="wrap">Trail Planner · beta v0.261105 · Times and distances are estimates. Always carry a map and tell someone your plan.</div></footer>
 <div class="toast" id="toast" role="status"></div>
 
 <script src="jspdf.umd.min.js" onerror="this.remove()"></script>
@@ -331,6 +331,29 @@ const PARKS={
   abpp:{name:'Alberta provincial park',lines:[['Emergency: tell the dispatcher which park you are in','911']]},
   bcpp:{name:'BC provincial park',lines:[['Emergency: tell the dispatcher which park you are in','911']]},
   skpp:{name:'Saskatchewan provincial park',lines:[['Emergency: tell the dispatcher which park you are in','911']]}};
+/* Parks Canada's national emergency-contacts table, used for national parks not in the checked list */
+const PC_URL='https://parks.canada.ca/voyage-travel/securite-safety/urgence-emergency';
+const PHONE=/(?:\+?1[\s.-]?)?\(?\d{3}\)?[\s.-]\d{3}[\s.-]\d{4}|\b911\b/g;
+function parsePcTable(html){const d=new DOMParser().parseFromString(html,'text/html'),rows=[];
+  d.querySelectorAll('tr').forEach(tr=>{const c=[...tr.querySelectorAll('td,th')];if(c.length<2)return;const loc=c[c.length-2].textContent.replace(/\s+/g,' ').trim(),cell=c[c.length-1];
+    cell.querySelectorAll('br,p,li,div,strong').forEach(e=>e.insertAdjacentText('afterend','\n'));
+    const parts=cell.textContent.split(/\n+/).map(x=>x.replace(/\s+/g,' ').trim()).filter(Boolean),lines=[];let label='';
+    for(const p of parts){const nums=p.match(PHONE);if(nums){const lead=p.replace(PHONE,'').replace(/[:,;\s]+$/,'').trim();lines.push([(lead||label||'Emergency').replace(/\s*\([^)]*\)/g,'').trim(),nums.join(' or ')]);label=''}else if(!/^n\/?a$/i.test(p))label=label?label+' '+p:p}
+    if(lines.length&&/national|park|reserve|site|marine/i.test(loc))rows.push([loc,lines])});
+  return rows}
+async function pcTable(){let c=null;try{c=JSON.parse(localStorage.getItem('trailpcdir')||'null')}catch(e){}
+  if(c&&c.rows&&c.rows.length>20&&Date.now()-c.t<30*864e5)return c;
+  const rows=parsePcTable(await nbText(PC_URL));if(rows.length<20){if(c&&c.rows)return c;throw new Error('page format')}
+  c={t:Date.now(),rows};try{localStorage.setItem('trailpcdir',JSON.stringify(c))}catch(e){}return c}
+const pnorm=x=>String(x).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9 ]/g,' ').replace(/\b(parc national|reserve de parc national|de la|du|des|de|of canada|national park reserve|national park|national marine conservation area|national historic site|reserve|and|park)\b/g,' ').replace(/\s+/g,' ').trim();
+function pcMatch(rows,name){const n=pnorm(name);if(n.length<3)return null;return rows.find(r=>pnorm(r[0]).includes(n))||rows.find(r=>n.includes(pnorm(r[0]).split(' ').slice(-2).join(' '))&&pnorm(r[0]).split(' ').length>1)||null}
+function parkBlocks(){const ids=parkIds(),det=S.parksDet&&S.parksDet.key===routeKey()&&(S.f.park||'auto')==='auto'?S.parksDet:null,out=[];
+  for(const id of ids){if(id!=='npother'){out.push({title:PARKS[id].name,lines:PARKS[id].lines});continue}
+    const names=det&&det.np&&det.np.length?det.np:[];if(!names.length){out.push({title:PARKS.npother.name,lines:PARKS.npother.lines});continue}
+    for(const n of names){const o=det.online&&det.online[n];
+      if(o)out.push({title:n,lines:o.lines,src:'From the Parks Canada emergency contacts page, fetched '+new Date(o.t).toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'})});
+      else out.push({title:n,lines:PARKS.npother.lines})}}
+  return out}
 function parkIds(){const v=S.f.park||'auto';if(v==='none')return[];if(v!=='auto')return[v];return(S.parksDet&&S.parksDet.key===routeKey())?S.parksDet.ids:[]}
 const NBP={};let pCount=0;window.__nativeText=(id,text,err)=>{const p=NBP[id];if(!p)return;delete NBP[id];text!=null?p.ok(text):p.no(new Error(err||'failed'))};
 const nbText=url=>new Promise((ok,no)=>{const id='q'+(++pCount);NBP[id]={ok,no};NB.fetchText(url,id);setTimeout(()=>{if(NBP[id]){delete NBP[id];no(new Error('timeout'))}},40000)});
@@ -339,15 +362,16 @@ async function detectParks(manual){if(!NB||!NB.fetchText||!S.track.length||detec
   try{const t=S.track,pts=[t[0],t[t.length-1],...S.camps];for(let i=1;i<10;i++)pts.push(t[Math.floor(i*(t.length-1)/10)]);
     const q='[out:json][timeout:25];('+pts.map(p=>`is_in(${p.lat.toFixed(5)},${p.lon.toFixed(5)});`).join('')+');area._[name];out tags;';
     const res=JSON.parse(await nbText('https://overpass-api.de/api/interpreter?data='+encodeURIComponent(q)));
-    const tags=(res.elements||[]).map(e=>e.tags||{}),prov=(tags.find(x=>x.admin_level==='4')||{}).name||'';const ids=[];
+    const tags=(res.elements||[]).map(e=>e.tags||{}),prov=(tags.find(x=>x.admin_level==='4')||{}).name||'';const ids=[],np=[];
     const lat=t[0].lat;
     for(const g of tags){const n=g.name||'';if(!/park|protected_area|nature_reserve/.test((g.boundary||'')+(g.leisure||''))&&!/Park|Wildland|Country/.test(n))continue;
       let id=Object.keys(PARKS).find(k=>PARKS[k].re&&PARKS[k].re.test(n)&&(!PARKS[k].needLat||lat>PARKS[k].needLat));
-      if(!id&&/National Park|National Marine Conservation Area|National Historic Site/i.test(n)&&!/United States|U\.S\./.test(prov))id='npother';
+      if(!id&&(/National Park|National Marine Conservation Area|National Historic Site/i.test(n)||/Parks Canada|Parcs Canada/i.test(g.operator||''))&&!/United States|U\.S\./.test(prov)){id='npother';if(!np.includes(n))np.push(n)}
       if(!id&&/Provincial Park|Wildland|Provincial Recreation Area/i.test(n))id=/Alberta/.test(prov)?'abpp':/British Columbia/.test(prov)?'bcpp':/Saskatchewan/.test(prov)?'skpp':null;
       if(id&&!ids.includes(id))ids.push(id)}
     if(ids.includes('kcountry'))ids.splice(ids.indexOf('abpp')>=0?ids.indexOf('abpp'):ids.length,1);
-    S.parksDet={key,ids,names:[...new Set(tags.filter(g=>/National Park|National Marine|Provincial Park|Wildland|Kananaskis/.test(g.name||'')).map(g=>g.name))].slice(0,4)};save();
+    const online={};if(np.length){$('pkstat').textContent='Looking up '+np.join(', ')+' on parks.canada.ca…';try{const rows=await pcTable();np.forEach(n=>{const r=pcMatch(rows.rows,n);if(r)online[n]={loc:r[0],lines:r[1],t:rows.t}})}catch(e){}}
+    S.parksDet={key,ids,np,online,names:[...new Set(tags.filter(g=>/National Park|National Marine|Provincial Park|Wildland|Kananaskis/.test(g.name||'')).map(g=>g.name))].slice(0,4)};save();
     if(manual)toast(ids.length?'Found: '+S.parksDet.names.join(', '):'This route is not inside a park I have numbers for')}
   catch(e){pkFail={key,t:Date.now()};$('pkstat').textContent='Could not check online. Choose the park below, or tap Check again with a connection.';detecting=false;return}
   detecting=false;drawPark()}
@@ -359,9 +383,7 @@ function drawPark(){const sel=$('f-park');if(!sel)return;const v=S.f.park||'auto
     else if(det)$('pkstat').textContent=det.ids.length?'Detected: '+(det.names.join(', ')||det.ids.map(i=>PARKS[i].name).join(', ')):'No park found along this route. Choose one below if that is wrong.';
     else if(!detecting&&!(pkFail.key===routeKey()&&Date.now()-pkFail.t<120000))detectParks()}
   else $('pkstat').textContent='Chosen by you.';
-  const ids=parkIds();$('pklines').innerHTML=(ids.length?ids:['_']).map(id=>{const p=PARKS[id];if(!p)return'<div class="pk"><b>Emergency</b><span>911</span></div>';
-    const det=S.parksDet&&S.parksDet.key===routeKey()&&id==='npother'&&(S.f.park||'auto')==='auto'?S.parksDet.names.filter(x=>/National/.test(x)).join(', '):'';
-    return`<div class="pkh">${esc(det||p.name)}</div>`+p.lines.map(([l,n])=>`<div class="pk"><b>${esc(l)}</b><span>${esc(n)}</span></div>`).join('')}).join('');
+  const bl=parkBlocks();$('pklines').innerHTML=bl.length?bl.map(b=>`<div class="pkh">${esc(b.title)}</div>`+b.lines.map(([l,n])=>`<div class="pk"><b>${esc(l)}</b><span>${esc(n)}</span></div>`).join('')+(b.src?`<p class="note" style="margin:2px 0 0">${esc(b.src)}</p>`:'')).join(''):'<div class="pk"><b>Emergency</b><span>911</span></div>';
   $('pkrefresh').hidden=!NB||!S.track.length}
 function drawDates(){drawPark();const t=tripDates(),fmt=d=>d.toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric',year:'numeric'});
   $('f-end').textContent=t?`${fmt(t.end)} · ${t.n} day${t.n>1?'s':''}, ${t.n-1} night${t.n===2?'':'s'}`:(S.f.start?'Load a route first':'Set a start date');
@@ -658,8 +680,8 @@ function makePDF(topoImg){
   txt(S.name||'Hiking trip',M,38,{s:22,b:1,c:[255,255,255]});
   txt(`Trip plan for emergency contact · ${dd.length} days · ${fd(a.dist)} · +${fe(a.up)} / −${fe(a.dn)}`,M,60,{s:10,c:[200,220,212]});
   y=104;
-  const TD=tripDates(),pids=parkIds(),plines=[];
-  pids.forEach(id=>{const p=PARKS[id];const nm=id==='npother'&&S.parksDet&&S.parksDet.names.length?S.parksDet.names.filter(x=>/National/.test(x)).join(', ')||p.name:p.name;plines.push([nm,'',1]);p.lines.forEach(([l,n])=>plines.push([l,n,0]))});
+  const TD=tripDates(),plines=[];
+  parkBlocks().forEach(b=>{plines.push([b.title,'',1]);b.lines.forEach(([l,n])=>plines.push([l,n,0]));if(b.src)plines.push([b.src,'',0])});
   if(!plines.length)plines.push(['Emergency','911',0]);
   doc.setFontSize(9.5);const ph=plines.map(([l,n])=>Math.max(13,doc.splitTextToSize(l,n?360:PW-2*M-20).length*12+1));const bh=34+ph.reduce((a,b)=>a+b,0)+(TD?14:0);doc.setFillColor(253,236,226);doc.rect(M,y-14,PW-2*M,bh,'F');
   txt('IF NOT HEARD FROM BY: '+(TD?TD.ov.toLocaleString(undefined,{dateStyle:'full',timeStyle:'short'}):'(start date not set)'),M+10,y+2,{s:12,b:1,c:[160,50,0]});
@@ -710,7 +732,7 @@ async function give(name,data){if(NB){try{const blob=data instanceof Blob?data:n
   if(!dl){$('pdfnote').textContent='Saving files is not available in this view. Open the page on claude.ai in a browser.';return}
   try{await dl.save({filename:name,data});toast('Saved '+name)}catch(e){if(e&&e.code==='declined')return;if(e&&e.code==='host_unavailable')$('pdfnote').textContent='This app can\'t save files. Open the page in a browser or on a computer.';else toast('Could not save the file')}}
 $('pdf').onclick=async()=>{if(!S.track.length)return toast('Load a route first');if(!window.jspdf)return toast('PDF library did not load; check your connection');const b=$('pdf');b.disabled=true;if(topoOn)toast('Preparing the map…');try{const ti=await topoForPdf();give(slug()+'-trip-plan.pdf',makePDF(ti))}finally{b.disabled=false}};
-$('sharetrip').onclick=()=>{if(!S.track.length)return toast('Nothing to share yet');const t=tripData();t.f={start:S.f.start||'',buf:S.f.buf,otime:S.f.otime,notes:S.f.notes||''};delete t.id;give(slug()+'.trailplan.json',JSON.stringify({trailplanner:1,version:'0.261104',trip:t}))};
+$('sharetrip').onclick=()=>{if(!S.track.length)return toast('Nothing to share yet');const t=tripData();t.f={start:S.f.start||'',buf:S.f.buf,otime:S.f.otime,notes:S.f.notes||''};delete t.id;give(slug()+'.trailplan.json',JSON.stringify({trailplanner:1,version:'0.261105',trip:t}))};
 
 const LIB={db:null,ls:false,
   open(){if(this.db)return Promise.resolve(this.db);return new Promise((ok,no)=>{try{const r=indexedDB.open('trailplanner',1);r.onupgradeneeded=()=>r.result.createObjectStore('trips',{keyPath:'id'});r.onsuccess=()=>{this.db=r.result;ok(this.db)};r.onerror=()=>no(r.error)}catch(e){no(e)}})},
@@ -734,7 +756,7 @@ $('trips').addEventListener('click',async e=>{const b=e.target.closest('button')
   if(b.id==='tsavecur'){await saveTrip();openTrips();return}
   const all=async()=>{try{return await LIB.all()}catch(err){return[]}};
   if(b.dataset.topen){const r=(await all()).find(x=>x.id===b.dataset.topen);if(!r)return;if(r.id!==S.id)stash();load({...r.data,id:r.id});save();$('trips').classList.remove('on');toast('Opened '+r.name)}
-  if(b.dataset.tshare){const r=(await all()).find(x=>x.id===b.dataset.tshare);if(!r)return;const t=JSON.parse(JSON.stringify(r.data));const f=t.f||{};t.f={start:f.start||'',buf:f.buf,otime:f.otime,notes:f.notes||''};delete t.id;give((r.name||'trip').replace(/[^\w-]+/g,'-').toLowerCase()+'.trailplan.json',JSON.stringify({trailplanner:1,version:'0.261104',trip:t}))}
+  if(b.dataset.tshare){const r=(await all()).find(x=>x.id===b.dataset.tshare);if(!r)return;const t=JSON.parse(JSON.stringify(r.data));const f=t.f||{};t.f={start:f.start||'',buf:f.buf,otime:f.otime,notes:f.notes||''};delete t.id;give((r.name||'trip').replace(/[^\w-]+/g,'-').toLowerCase()+'.trailplan.json',JSON.stringify({trailplanner:1,version:'0.261105',trip:t}))}
   if(b.dataset.tdel){if(b.dataset.armed!=='1'){b.dataset.armed='1';b.textContent='Tap again to delete';setTimeout(()=>{if(b.isConnected){b.dataset.armed='';b.textContent='Delete'}},3000);return}
     await LIB.del(b.dataset.tdel).catch(()=>{});if(b.dataset.tdel===S.id){delete S.id;save();head()}toast('Trip deleted');openTrips()}});
 $('tnew').onclick=()=>{stash();load({name:'',legs:[],camps:[],f:{},units:S.units});save();$('trips').classList.remove('on');toast('New trip started. Import a route to begin.')};
