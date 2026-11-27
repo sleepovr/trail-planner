@@ -1,0 +1,280 @@
+'use strict';
+// Trippin' in the Trees server: serves the planner, stores each person's trips,
+// caches topo tiles and fetches route links. Node 22, no dependencies.
+const http = require('node:http');
+const https = require('node:https');
+const fs = require('node:fs');
+const fsp = require('node:fs/promises');
+const path = require('node:path');
+const crypto = require('node:crypto');
+const dns = require('node:dns').promises;
+const net = require('node:net');
+
+const VERSION = process.env.APP_VERSION || 'dev';
+const PORT = +(process.env.PORT || 8080);
+const DATA = process.env.DATA_DIR || '/data';
+const PUBLIC = process.env.PUBLIC_DIR || path.join(__dirname, 'public');
+const CF_TEAM = (process.env.CF_ACCESS_TEAM || '').replace(/^https?:\/\//, '').replace(/\/+$/, '');
+const CF_AUD = process.env.CF_ACCESS_AUD || '';
+const LOCAL_USER = (process.env.LOCAL_USER || '').trim().toLowerCase();
+const CONTACT = process.env.CONTACT_EMAIL || '';
+const UA = `TrippinInTheTrees-server/${VERSION} (private hiking trip planner${CONTACT ? '; ' + CONTACT : ''})`;
+const MAX_BODY = 25 * 1024 * 1024;
+const MAX_FETCH = 15 * 1024 * 1024;
+const TEXT_HOSTS = new Set(['overpass-api.de', 'overpass.kumi.systems', 'overpass.private.coffee', 'parks.canada.ca']);
+const TILE_REFRESH_MS = 60 * 24 * 3600 * 1000;
+
+const log = (...a) => console.log(new Date().toISOString(), ...a);
+
+// ---------- identity ----------
+// Behind Cloudflare Access: verify the signed token Access adds to every request.
+// On the home network (no Cloudflare in the path): use LOCAL_USER, if set.
+let jwks = { at: 0, keys: [] };
+async function accessKeys() {
+  if (Date.now() - jwks.at < 3600e3 && jwks.keys.length) return jwks.keys;
+  const body = await simpleGet(`https://${CF_TEAM}/cdn-cgi/access/certs`);
+  const keys = JSON.parse(body.toString('utf8')).keys || [];
+  jwks = { at: Date.now(), keys };
+  return keys;
+}
+const b64u = s => Buffer.from(s.replace(/-/g, '+').replace(/_/g, '/'), 'base64');
+async function verifyAccess(token) {
+  const [h, p, sig] = token.split('.');
+  if (!sig) throw new Error('bad token');
+  const head = JSON.parse(b64u(h)), claims = JSON.parse(b64u(p));
+  if (head.alg !== 'RS256') throw new Error('bad alg');
+  const jwk = (await accessKeys()).find(k => k.kid === head.kid);
+  if (!jwk) { jwks.at = 0; throw new Error('unknown key'); }
+  const ok = crypto.verify('RSA-SHA256', Buffer.from(h + '.' + p), crypto.createPublicKey({ key: jwk, format: 'jwk' }), b64u(sig));
+  if (!ok) throw new Error('bad signature');
+  const aud = Array.isArray(claims.aud) ? claims.aud : [claims.aud];
+  if (CF_AUD && !aud.includes(CF_AUD)) throw new Error('wrong audience');
+  if (claims.exp && claims.exp * 1000 < Date.now()) throw new Error('expired');
+  if (!claims.email) throw new Error('no email');
+  return String(claims.email).toLowerCase();
+}
+async function whoIs(req) {
+  const token = req.headers['cf-access-jwt-assertion'];
+  if (CF_TEAM && token) { try { return await verifyAccess(token); } catch (e) { throw Object.assign(new Error('Sign-in not accepted (' + e.message + '). Reload the page to sign in again.'), { status: 401 }); } }
+  // Requests through the tunnel always carry Cf-Connecting-Ip; only direct home-network requests use LOCAL_USER.
+  if (LOCAL_USER && !req.headers['cf-connecting-ip']) return LOCAL_USER;
+  throw Object.assign(new Error(CF_TEAM ? 'Sign in through trippin.myrequest.me' : 'No user: set LOCAL_USER for home-network testing, or set up Cloudflare Access'), { status: 401 });
+}
+const userDir = email => path.join(DATA, 'users', crypto.createHash('sha256').update(email).digest('hex').slice(0, 20));
+async function ensureUser(email) {
+  const d = userDir(email);
+  await fsp.mkdir(path.join(d, 'trips'), { recursive: true });
+  const prof = path.join(d, 'profile.json');
+  if (!fs.existsSync(prof)) await writeAtomic(prof, JSON.stringify({ email, created: new Date().toISOString() }));
+  return d;
+}
+async function writeAtomic(file, text) {
+  const tmp = file + '.' + process.pid + '.' + Date.now() + '.tmp';
+  await fsp.writeFile(tmp, text);
+  await fsp.rename(tmp, file);
+}
+
+// ---------- outside fetches ----------
+function isPrivate(ip) {
+  if (net.isIPv4(ip)) {
+    const [a, b] = ip.split('.').map(Number);
+    return a === 10 || a === 127 || a === 0 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127) || a >= 224;
+  }
+  const v = ip.toLowerCase();
+  if (v.startsWith('::ffff:')) return isPrivate(v.slice(7));
+  return v === '::1' || v === '::' || v.startsWith('fc') || v.startsWith('fd') || v.startsWith('fe80');
+}
+async function publicAddress(host) {
+  const addrs = await dns.lookup(host, { all: true });
+  if (!addrs.length || addrs.some(a => isPrivate(a.address))) throw new Error('address not allowed');
+  return addrs[0];
+}
+// GET with manual redirects; every hop must be http(s) on a public address.
+async function guardedGet(start, { max = MAX_FETCH, hosts = null, accept = '*/*' } = {}) {
+  let current = start;
+  for (let hop = 0; hop < 8; hop++) {
+    const u = new URL(current);
+    if (!/^https?:$/.test(u.protocol)) throw new Error('only web links');
+    if (hosts && !hosts.has(u.hostname)) throw new Error('host not allowed');
+    const addr = await publicAddress(u.hostname);
+    const res = await new Promise((ok, no) => {
+      const lib = u.protocol === 'https:' ? https : http;
+      const r = lib.get(u, { headers: { 'User-Agent': UA, Accept: accept }, timeout: 30000, lookup: (h, o, cb) => cb(null, addr.address, addr.family) }, ok);
+      r.on('timeout', () => r.destroy(new Error('timed out')));
+      r.on('error', no);
+    });
+    if ([301, 302, 303, 307, 308].includes(res.statusCode)) {
+      res.resume();
+      if (!res.headers.location) throw new Error('redirect without a location');
+      current = new URL(res.headers.location, current).toString();
+      continue;
+    }
+    if (res.statusCode >= 400) { res.resume(); throw new Error('HTTP ' + res.statusCode); }
+    const chunks = []; let n = 0;
+    for await (const c of res) { n += c.length; if (n > max) { res.destroy(); throw new Error('file too large'); } chunks.push(c); }
+    return { body: Buffer.concat(chunks), finalUrl: current, disposition: res.headers['content-disposition'] || '', type: res.headers['content-type'] || '' };
+  }
+  throw new Error('too many redirects');
+}
+function simpleGet(url) {
+  return new Promise((ok, no) => {
+    https.get(url, { headers: { 'User-Agent': UA }, timeout: 15000 }, res => {
+      if (res.statusCode >= 400) { res.resume(); return no(new Error('HTTP ' + res.statusCode)); }
+      const c = []; res.on('data', d => c.push(d)); res.on('end', () => ok(Buffer.concat(c)));
+    }).on('error', no).on('timeout', function () { this.destroy(new Error('timed out')); });
+  });
+}
+function looksLikeTrack(b) {
+  if (!b || b.length < 12) return false;
+  if (b.toString('latin1', 8, 12) === '.FIT') return true;
+  const head = b.toString('utf8', 0, Math.min(b.length, 4000)).replace(/^﻿/, '').trim();
+  if (head.startsWith('<?xml') || head.startsWith('<gpx') || head.startsWith('<kml')) return head.includes('<gpx') || head.includes('<kml');
+  return head.startsWith('{') && head.includes('"coordinates"');
+}
+function gpxLinks(html, base) {
+  const text = html.replace(/\\\//g, '/').replace(/\\u002[fF]/g, '/').replace(/&amp;/g, '&');
+  const re = /["'(]((?:https?:)?\/\/[^"'\s<>()]*gpx[^"'\s<>()]*|\/[^"'\s<>()]*gpx[^"'\s<>()]*)["')]/gi;
+  const out = []; let m;
+  while ((m = re.exec(text)) && out.length < 6) {
+    try { const u = new URL(m[1], base).toString(); if (/^https?:/.test(u) && !out.includes(u)) out.push(u); } catch (e) { }
+  }
+  return out;
+}
+function nameFor(f) {
+  let name = null;
+  const m = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(f.disposition || '');
+  if (m) name = decodeURIComponent(m[1]);
+  if (!name) { const seg = new URL(f.finalUrl).pathname.split('/').filter(Boolean).pop(); name = seg ? decodeURIComponent(seg) : 'Shared route'; }
+  const fit = f.body.toString('latin1', 8, 12) === '.FIT';
+  if (!/\.(gpx|fit|json|geojson|kml)$/i.test(name)) name += fit ? '.fit' : '.gpx';
+  return name;
+}
+async function fetchRoute(url) {
+  const first = await guardedGet(url, { accept: 'application/gpx+xml,application/xml,text/html,*/*' });
+  if (looksLikeTrack(first.body)) return { name: nameFor(first), b64: first.body.toString('base64') };
+  for (const cand of gpxLinks(first.body.toString('utf8'), first.finalUrl)) {
+    try { const f = await guardedGet(cand); if (looksLikeTrack(f.body)) return { name: nameFor(f), b64: f.body.toString('base64') }; } catch (e) { }
+  }
+  throw Object.assign(new Error("Couldn't find a route file at that link. Open it in your browser, download the GPX, then use Import route."), { status: 422 });
+}
+
+// ---------- topo tiles (cached for everyone) ----------
+let tileBusy = 0; const tileWait = [];
+const tileSlot = () => new Promise(ok => { if (tileBusy < 2) { tileBusy++; ok(); } else tileWait.push(ok); });
+const tileDone = () => { const n = tileWait.shift(); if (n) n(); else tileBusy--; };
+const inflight = new Map();
+async function tile(z, x, y) {
+  const file = path.join(DATA, 'tiles', String(z), String(x), y + '.png');
+  let st = null; try { st = await fsp.stat(file); } catch (e) { }
+  if (st && Date.now() - st.mtimeMs < TILE_REFRESH_MS) return fsp.readFile(file);
+  const key = `${z}/${x}/${y}`;
+  if (!inflight.has(key)) inflight.set(key, (async () => {
+    await tileSlot();
+    try {
+      const sub = 'abc'[(x + y) % 3];
+      const r = await guardedGet(`https://${sub}.tile.opentopomap.org/${z}/${x}/${y}.png`, { max: 2e6, accept: 'image/png' });
+      if (!r.type.startsWith('image/')) throw new Error('not an image');
+      await fsp.mkdir(path.dirname(file), { recursive: true });
+      await fsp.writeFile(file, r.body);
+      return r.body;
+    } finally { tileDone(); inflight.delete(key); }
+  })());
+  try { return await inflight.get(key); } catch (e) { if (st) return fsp.readFile(file); throw e; }
+}
+
+// ---------- page ----------
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.json': 'application/json', '.png': 'image/png', '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml' };
+let page = null;
+function indexHtml() {
+  if (!page || process.env.NODE_ENV === 'development') {
+    const raw = fs.readFileSync(path.join(PUBLIC, 'index.html'), 'utf8');
+    const inject = `<script>window.TT_SERVER={version:${JSON.stringify(VERSION)}}</script><link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/icon-192.png"><meta name="theme-color" content="#14352d">`;
+    page = raw.replace('</head>', inject + '</head>');
+  }
+  return page;
+}
+
+// ---------- HTTP ----------
+function send(res, code, body, type = 'application/json', extra = {}) {
+  const buf = Buffer.isBuffer(body) ? body : Buffer.from(typeof body === 'string' ? body : JSON.stringify(body));
+  res.writeHead(code, { 'Content-Type': type, 'Content-Length': buf.length, 'X-Content-Type-Options': 'nosniff', ...extra });
+  res.end(buf);
+}
+const json = (res, code, obj) => send(res, code, JSON.stringify(obj));
+async function readBody(req) {
+  const chunks = []; let n = 0;
+  for await (const c of req) { n += c.length; if (n > MAX_BODY) throw Object.assign(new Error('too large'), { status: 413 }); chunks.push(c); }
+  return Buffer.concat(chunks).toString('utf8');
+}
+const ID = /^[A-Za-z0-9_-]{1,64}$/;
+
+async function api(req, res, url) {
+  const p = url.pathname;
+  if (p === '/api/health') return json(res, 200, { ok: true, version: VERSION });
+  const email = await whoIs(req);
+  const dir = await ensureUser(email);
+  if (p === '/api/me') return json(res, 200, { email, version: VERSION });
+
+  if (p === '/api/trips' && req.method === 'GET') {
+    const files = (await fsp.readdir(path.join(dir, 'trips'))).filter(f => f.endsWith('.json'));
+    const out = [];
+    for (const f of files) { try { out.push(JSON.parse(await fsp.readFile(path.join(dir, 'trips', f), 'utf8'))); } catch (e) { } }
+    return json(res, 200, out);
+  }
+  let m = /^\/api\/trips\/([^/]+)$/.exec(p);
+  if (m) {
+    const id = decodeURIComponent(m[1]);
+    if (!ID.test(id)) return json(res, 400, { error: 'bad id' });
+    const file = path.join(dir, 'trips', id + '.json');
+    if (req.method === 'PUT') {
+      const rec = JSON.parse(await readBody(req));
+      if (!rec || rec.id !== id) return json(res, 400, { error: 'id mismatch' });
+      await writeAtomic(file, JSON.stringify(rec));
+      return json(res, 200, { ok: true });
+    }
+    if (req.method === 'DELETE') { await fsp.rm(file, { force: true }); return json(res, 200, { ok: true }); }
+    if (req.method === 'GET') { try { return send(res, 200, await fsp.readFile(file)); } catch (e) { return json(res, 404, { error: 'not found' }); } }
+  }
+  if (p === '/api/pace') {
+    const file = path.join(dir, 'pace.json');
+    if (req.method === 'GET') { try { return send(res, 200, await fsp.readFile(file)); } catch (e) { return send(res, 200, 'null'); } }
+    if (req.method === 'PUT') { const body = await readBody(req); JSON.parse(body); await writeAtomic(file, body); return json(res, 200, { ok: true }); }
+  }
+  if (p === '/api/fetch-route' && req.method === 'POST') {
+    const { url: link } = JSON.parse(await readBody(req) || '{}');
+    if (!/^https?:\/\//i.test(link || '')) return json(res, 400, { error: "That doesn't look like a web link." });
+    try { return json(res, 200, await fetchRoute(link)); }
+    catch (e) { return json(res, e.status || 502, { error: e.status ? e.message : `Couldn't fetch that link (${e.message}). Download the GPX and use Import route.` }); }
+  }
+  if (p === '/api/fetch-text' && req.method === 'GET') {
+    const target = url.searchParams.get('url') || '';
+    try { const r = await guardedGet(target, { hosts: TEXT_HOSTS, max: 8e6 }); return send(res, 200, r.body, 'text/plain; charset=utf-8'); }
+    catch (e) { return json(res, 502, { error: e.message }); }
+  }
+  return json(res, 404, { error: 'not found' });
+}
+
+const server = http.createServer(async (req, res) => {
+  const url = new URL(req.url, 'http://x');
+  try {
+    if (url.pathname.startsWith('/api/')) return await api(req, res, url);
+    const t = /^\/tiles\/(\d{1,2})\/(\d{1,6})\/(\d{1,6})\.png$/.exec(url.pathname);
+    if (t) {
+      await whoIs(req); // tiles are for signed-in people only
+      const [z, x, y] = t.slice(1).map(Number);
+      if (z > 17 || x >= 2 ** z || y >= 2 ** z) return send(res, 404, 'no tile', 'text/plain');
+      try { return send(res, 200, await tile(z, x, y), 'image/png', { 'Cache-Control': 'private, max-age=604800' }); }
+      catch (e) { return send(res, 502, 'tile unavailable', 'text/plain'); }
+    }
+    if (url.pathname === '/' || url.pathname === '/index.html') return send(res, 200, indexHtml(), TYPES['.html'], { 'Cache-Control': 'no-cache' });
+    const name = path.basename(url.pathname);
+    const f = path.join(PUBLIC, name);
+    if (name && fs.existsSync(f) && fs.statSync(f).isFile()) return send(res, 200, await fsp.readFile(f), TYPES[path.extname(name)] || 'application/octet-stream', { 'Cache-Control': 'public, max-age=3600' });
+    return send(res, 404, 'Not found', 'text/plain');
+  } catch (e) {
+    if (!e.status) log('error', req.method, url.pathname, e.message);
+    if (!res.headersSent) json(res, e.status || 500, { error: e.status ? e.message : 'Server error' });
+  }
+});
+fs.mkdirSync(path.join(DATA, 'users'), { recursive: true });
+server.listen(PORT, () => log(`Trippin' in the Trees server ${VERSION} on port ${PORT}; data in ${DATA}; ${CF_TEAM ? 'Cloudflare Access: ' + CF_TEAM : 'Cloudflare Access not set'}${LOCAL_USER ? '; home-network user: ' + LOCAL_USER : ''}`));

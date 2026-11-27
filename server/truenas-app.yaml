@@ -1,0 +1,22 @@
+# Trippin' in the Trees server for TrueNAS SCALE 25.04
+# Apps > Discover Apps > (three dots) > Install via YAML. Name the app: trippin
+# Before saving, change LOCAL_USER to your own email address.
+services:
+  trippin:
+    image: ghcr.io/sleepovr/trippin-server:latest
+    pull_policy: always
+    restart: unless-stopped
+    user: "568:568"
+    ports:
+      - "8460:8080"
+    volumes:
+      - /mnt/data/docker/trippin:/data
+    environment:
+      TZ: America/Edmonton
+      # Who you are when you open the app on your home network (no Cloudflare in the way).
+      LOCAL_USER: "you@example.com"
+      # Filled in later, when Cloudflare Access is set up:
+      CF_ACCESS_TEAM: ""
+      CF_ACCESS_AUD: ""
+      # Optional: an email the map tile provider can reach you at.
+      CONTACT_EMAIL: ""

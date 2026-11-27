@@ -1,7 +1,12 @@
-# Trippin' in the Trees v1.261104 (Android)
+# Trippin' in the Trees v1.261105 (Android)
 
 Plan multi-day hikes from your Suunto routes: campsites, daily distance, climbing and time,
 your own pace, and a PDF for your emergency contact.
+
+## 1.261105
+
+- First server build (start of 2.0): `server/` holds a small Node server that serves the same planner, keeps each person's trips and pace on the server, caches topo tiles for everyone and fetches route links. Image: ghcr.io/sleepovr/trippin-server, built by `.github/workflows/server.yml`. TrueNAS install file: `server/truenas-app.yaml`.
+- The planner page detects the server and uses it; the Android app is unchanged.
 
 ## 1.261104
 
@@ -117,5 +122,5 @@ Map data © OpenStreetMap contributors, SRTM; map style © OpenTopoMap (CC-BY-SA
 ## Updating the planner
 
 The whole planner is one file: `app/src/main/assets/index.html`. Replace it and press Run again.
-Version is set in `app/build.gradle` (`versionName '1.261104'`, `versionCode 1261104`).
+Version is set in `app/build.gradle` (`versionName '1.261105'`, `versionCode 1261105`).
 Scheme: MAJOR.YYMMRR, release count restarts at 01 each month; versionCode = MAJOR × 1,000,000 + YYMMRR.
