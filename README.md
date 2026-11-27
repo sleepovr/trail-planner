@@ -1,4 +1,4 @@
-# Trail Planner beta v0.1126 (Android)
+# Trail Planner beta v0.261102 (Android)
 
 Plan multi-day hikes from your Suunto routes: campsites, daily distance, climbing and time,
 your own pace, and a PDF for your emergency contact.
@@ -24,21 +24,30 @@ No cable? Use **Build > Build App Bundle(s) / APK(s) > Build APK(s)**, then copy
 - **From a link:** tap **From link** at the top and paste it.
 - **From a file:** **Import route**, or open any GPX/FIT file and choose Trail Planner.
 
-## Sending the plan
+## Saving and sharing trips
 
-**Export PDF** opens Android's share menu: text or email it to your emergency contact, or save it
-to Drive or Files. **Save trip file** works the same way, for backing up a plan.
+- **Save** (top of the screen) keeps the trip in **My trips** on the phone. After that, changes save automatically.
+- **My trips** lists saved trips: open, share or delete them, start a new trip, or open the sample.
+- **Share trip** sends a `.trailplan.json` file to someone with Trail Planner. They open it (or share it to
+  the app) and it lands in their My trips. Your pace and emergency contact details are not included.
+- **Export PDF** opens Android's share menu to text or email the plan to your emergency contact.
+
+## Topo maps
+
+The map shows OpenTopoMap topographic tiles (drag to move, pinch to zoom, **Topo** to switch off).
+Tiles are fetched as you view them and kept on the phone, so the areas you looked at while planning
+still show with no signal. To have a trip's map offline, zoom along the route once while you have a connection.
+Map data © OpenStreetMap contributors, SRTM; map style © OpenTopoMap (CC-BY-SA).
 
 ## Beta notes
 
-- Your trips and pace live on this phone only. Use **Save trip file** to keep a copy.
+- Your trips and pace live on this phone only. Use **Share trip** to send a copy to yourself as a backup.
 - Fetching routes from share links is experimental: Suunto doesn't publish a way to do this,
   so it may stop working if they change their share pages. Downloading the GPX always works.
 - PDF export works offline: the PDF library is bundled into the app on the first build.
-- No background map yet; the route is drawn on a 1 km grid.
 
 ## Updating the planner
 
 The whole planner is one file: `app/src/main/assets/index.html`. Replace it and press Run again.
-Version is set in `app/build.gradle` (`versionName '0.1126'`, `versionCode 1126`);
+Version is set in `app/build.gradle` (`versionName '0.261102'`, `versionCode 261102`);
 raise both for each new beta.

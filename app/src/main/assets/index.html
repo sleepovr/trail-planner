@@ -35,7 +35,9 @@ input,textarea,select{font:16px Barlow,sans-serif;color:var(--ink);background:va
 .file{position:relative;overflow:hidden}.file input{position:absolute;inset:0;opacity:0;cursor:pointer}
 .grid{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:20px}
 .mapbox{position:relative;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--bg);aspect-ratio:4/3;min-height:320px}
-.mapbox svg{position:absolute;inset:0;width:100%;height:100%;touch-action:manipulation;cursor:crosshair}
+.mapbox svg{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none}
+.mapctl{position:absolute;top:10px;left:10px;display:grid;gap:6px}.mapctl button{min-height:40px;min-width:44px;padding:0 10px;justify-content:center;background:var(--bg);box-shadow:0 1px 3px rgb(0 0 0/.25);font-size:18px}
+.mapctl #mfit,.mapctl #mtopo{font-size:14px}.mapctl button[aria-pressed=true]{background:var(--blaze);border-color:var(--blaze);color:#1b0c02}
 .hint{font-size:14px;color:var(--mut);margin:8px 0 0}
 .cursor{display:none;margin-top:10px;padding:12px;border-radius:10px;background:var(--card);border:1px solid var(--line);gap:10px;align-items:center;flex-wrap:wrap}
 .cursor.on{display:flex}.cursor span{flex:1 1 220px}
@@ -83,6 +85,9 @@ input[type=range]{border:0;padding:0;accent-color:var(--blaze);background:none}
 .calc{display:block;font-weight:600;padding:10px 0;min-height:44px}.calc.big{font:700 22px/1.2 "Barlow Condensed",sans-serif;color:var(--blaze);padding:4px 0 0;min-height:0}
 .sar{display:grid;gap:6px}.sarh{font-size:14px;font-weight:600}.sarrow{display:grid;grid-template-columns:minmax(0,1fr) 128px;gap:8px}.calc.big.off{font:400 14px Barlow,sans-serif;color:var(--mut)}
 .thm{width:22px;height:22px;border-radius:50%;background:var(--band);border:3px solid var(--bg);box-shadow:0 0 0 1.5px var(--band);margin:7px 0 0 3px}.thm.sq{border-radius:3px}
+.tlist{margin-top:10px}.trow{display:grid;grid-template-columns:minmax(0,1fr);gap:6px;padding:12px 0;border-top:1px solid var(--line)}
+.trow b{font-size:17px}.trow small{display:block;color:var(--mut);font-size:13px}.trow .btns button{min-height:38px;padding:0 12px;font-size:14px}
+.trow.cur b::after{content:" · open now";font-weight:400;font-size:13px;color:var(--blaze)}
 .toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--band);color:#fff;padding:12px 18px;border-radius:10px;font-weight:600;opacity:0;pointer-events:none;transition:opacity .2s;max-width:90vw}
 .toast.on{opacity:1}
 .seg{display:inline-flex;border:1px solid #2f6355;border-radius:8px;overflow:hidden}.seg button{border:0;border-radius:0}.seg button[aria-pressed=true]{background:var(--blaze);color:#1b0c02}
@@ -100,7 +105,8 @@ input[type=range]{border:0;padding:0;accent-color:var(--blaze);background:none}
   <div class="btns">
     <label class="btn file">Import route<input type="file" id="gpx" aria-label="Import a GPX, FIT or GeoJSON route"></label>
     <button id="linkbtn" hidden>From link</button>
-    <button id="sample">Load sample</button>
+    <button id="mytrips">My trips</button>
+    <button id="savetrip">Save</button>
     <div class="seg" role="group" aria-label="Units"><button id="u-km" aria-pressed="true">km · m</button><button id="u-mi" aria-pressed="false">mi · ft</button></div>
   </div>
 </div></header>
@@ -108,9 +114,10 @@ input[type=range]{border:0;padding:0;accent-color:var(--blaze);background:none}
 <main>
 <section class="band"><div class="wrap grid">
   <div>
-    <div class="mapbox" id="mapbox"><svg id="map" role="img" aria-label="Route map"></svg></div>
+    <div class="mapbox" id="mapbox"><svg id="map" role="img" aria-label="Route map"></svg>
+      <div class="mapctl" id="mapctl"><button id="mzin" aria-label="Zoom in">+</button><button id="mzout" aria-label="Zoom out">−</button><button id="mfit" aria-label="Show whole route">Fit</button><button id="mtopo" aria-pressed="true" hidden>Topo</button></div></div>
     <p class="hint">Imports GPX, FIT and GeoJSON. From Suunto: save the route, tap Share, open the link and download the GPX, then import it here. Workouts come out of Suunto as FIT, which also works.</p>
-    <p class="hint" id="maphint">Tap anywhere on the route to pick a spot, then make it a camp.</p>
+    <p class="hint" id="maphint">Drag to move, pinch to zoom. Tap the route to pick a spot, then make it a camp.</p>
     <div class="cursor" id="cursor"><span id="curtxt"></span><button class="pri" id="mkcamp">Camp here</button></div>
   </div>
   <aside>
@@ -183,15 +190,21 @@ input[type=range]{border:0;padding:0;accent-color:var(--blaze);background:none}
   </form>
   <div class="btns" style="margin-top:18px">
     <button class="pri" id="pdf">Export PDF</button>
-    <button id="savejson">Save trip file</button>
-    <label class="btn file">Open trip file<input type="file" id="openjson" accept=".json"></label>
+    <button id="sharetrip">Share trip</button>
   </div>
   <p class="note" id="pdfnote"></p>
+  <p class="note" style="margin:0">Share trip sends the route, campsites, days and notes to someone with Trail Planner. Your pace and emergency contact details stay on your phone.</p>
 </div></section>
 </main>
 <div class="sheet" id="linksheet" role="dialog" aria-modal="true" aria-labelledby="lkh"><div>
   <h3 id="lkh">Import from a link</h3><p class="note" style="margin:6px 0 0">Paste the link from Suunto's Share button. You can also share it straight to Trail Planner from the Suunto app.</p>
   <form id="linkform" class="opts"><input id="linkin" type="url" inputmode="url" placeholder="https://…" aria-label="Route link"><button class="pri" type="submit">Import</button><button type="button" id="linkcancel">Cancel</button></form>
+</div></div>
+<div class="sheet" id="trips" role="dialog" aria-modal="true" aria-labelledby="trh"><div>
+  <h3 id="trh">My trips</h3>
+  <div id="tripnote"></div>
+  <div class="tlist" id="triplist"><p class="note">Loading…</p></div>
+  <div class="opts"><button id="tnew">Start a new trip</button><button id="tsample">Open the sample trip</button><button id="tclose">Close</button></div>
 </div></div>
 <div class="sheet" id="choose" role="dialog" aria-modal="true" aria-labelledby="chh"><div>
   <h3 id="chh">Which day is this?</h3><p class="note" id="chtxt" style="margin:6px 0 0"></p>
@@ -202,7 +215,7 @@ input[type=range]{border:0;padding:0;accent-color:var(--blaze);background:none}
   <div class="wpl" id="wplist"></div>
   <div class="opts"><button class="pri" id="wpok">Use ticked as campsites</button><button id="wpnone">None are campsites</button></div>
 </div></div>
-<footer class="band" style="padding-block:18px;color:var(--mut);font-size:13px"><div class="wrap">Trail Planner · beta v0.1126 · Times and distances are estimates. Always carry a map and tell someone your plan.</div></footer>
+<footer class="band" style="padding-block:18px;color:var(--mut);font-size:13px"><div class="wrap">Trail Planner · beta v0.261102 · Times and distances are estimates. Always carry a map and tell someone your plan.</div></footer>
 <div class="toast" id="toast" role="status"></div>
 
 <script src="jspdf.umd.min.js" onerror="this.remove()"></script>
@@ -293,50 +306,82 @@ const dayDate=i=>{if(!S.f.start)return'';const d=new Date(S.f.start+'T12:00');d.
 function nearest(lat,lon){let b=0,bd=1e18;S.track.forEach((p,i)=>{const d=hav(p,{lat,lon});if(d<bd){bd=d;b=i}});return[b,bd]}
 
 /* ---------- map ---------- */
-let proj=null;
-function project(){
-  const t=S.track,la0=t.reduce((s,p)=>s+p.lat,0)/t.length,k=Math.cos(rad(la0));
-  let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;const pts=t.map(p=>{const x=p.lon*k,y=-p.lat;x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y);return[x,y]});
-  for(const c of S.camps){x0=Math.min(x0,c.lon*k);x1=Math.max(x1,c.lon*k);y0=Math.min(y0,-c.lat);y1=Math.max(y1,-c.lat)}
-  const box=$('mapbox'),W=box.clientWidth||800,H=box.clientHeight||600,pad=36;
-  const s=Math.min((W-2*pad)/((x1-x0)||1e-6),(H-2*pad)/((y1-y0)||1e-6));
-  const ox=(W-(x1-x0)*s)/2,oy=(H-(y1-y0)*s)/2;
-  const f=(lat,lon)=>[ox+(lon*k-x0)*s,oy+(-lat-y0)*s];
-  proj={W,H,f,s,k,x0,y0,ox,oy,xy:pts.map(([x,y])=>[ox+(x-x0)*s,oy+(y-y0)*s])};
-}
+let proj=null,view=null,viewKey='',TW=[];
+const TOPO=!!window.AndroidBridge;let topoOn=TOPO;try{if(localStorage.getItem('trailtopo')==='off')topoOn=false}catch(e){}
+const TILE=(z,x,y)=>`https://appassets.androidplatform.net/tiles/${z}/${x}/${y}.png`;
+const MW=(la,lo)=>{const sn=Math.sin(rad(Math.max(-85,Math.min(85,la))));return[(lo+180)/360*256,(.5-Math.log((1+sn)/(1-sn))/(4*Math.PI))*256]};
+const WLat=wy=>Math.atan(Math.sinh(Math.PI*(1-2*wy/256)))*180/Math.PI,WLon=wx=>wx/256*360-180;
+const routeKey=()=>S.track.length+':'+(S.track[0]?S.track[0].lat+','+S.track[0].lon:'')+':'+S.legs.map(l=>l.id).join(',');
+function mapSize(){const box=$('mapbox');return[box.clientWidth||800,box.clientHeight||600]}
+function fitView(){const[W,H]=mapSize(),pad=40;let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;
+  const add=([x,y])=>{x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y)};
+  TW.forEach(add);S.camps.forEach(c=>add(MW(c.lat,c.lon)));
+  const k=Math.min((W-2*pad)/((x1-x0)||1e-6),(H-2*pad)/((y1-y0)||1e-6),131072);view={cx:(x0+x1)/2,cy:(y0+y1)/2,k:Math.max(1,k)}}
+function project(){const[W,H]=mapSize();
+  if(viewKey!==routeKey()){viewKey=routeKey();TW=S.track.map(p=>MW(p.lat,p.lon));fitView()}
+  if(!view)fitView();
+  const toS=([wx,wy])=>[(wx-view.cx)*view.k+W/2,(wy-view.cy)*view.k+H/2];
+  proj={W,H,toS,f:(la,lo)=>toS(MW(la,lo)),xy:TW.map(toS)}}
+function tilesSvg(W,H){const z=Math.max(1,Math.min(16,Math.round(Math.log2(view.k)))),n=2**z,ts=256*view.k/n;
+  const wx0=view.cx-W/2/view.k,wy0=view.cy-H/2/view.k,wx1=view.cx+W/2/view.k,wy1=view.cy+H/2/view.k;
+  const tx0=Math.floor(wx0/256*n),tx1=Math.floor(wx1/256*n),ty0=Math.max(0,Math.floor(wy0/256*n)),ty1=Math.min(n-1,Math.floor(wy1/256*n));
+  if((tx1-tx0+1)*(ty1-ty0+1)>160)return'';let h='';
+  for(let ty=ty0;ty<=ty1;ty++)for(let tx=tx0;tx<=tx1;tx++){const sx=(tx*256/n-view.cx)*view.k+W/2,sy=(ty*256/n-view.cy)*view.k+H/2;
+    h+=`<image href="${TILE(z,((tx%n)+n)%n,ty)}" x="${sx.toFixed(1)}" y="${sy.toFixed(1)}" width="${(ts+.6).toFixed(1)}" height="${(ts+.6).toFixed(1)}" preserveAspectRatio="none"/>`}
+  return h}
+function gridSvg(W,H){const la=WLat(view.cy),mpp=40075016.686*Math.cos(rad(la))/(256*view.k);let step=1000;if(W*mpp/step>40)step=10000;if(W*mpp/step>40)return'';
+  const g=[],laT=WLat(view.cy-H/2/view.k),laB=WLat(view.cy+H/2/view.k),loL=WLon(view.cx-W/2/view.k),loR=WLon(view.cx+W/2/view.k);
+  const dLa=step/111320,dLo=step/(111320*Math.cos(rad(la)));
+  for(let v=Math.ceil(laB/dLa)*dLa;v<laT;v+=dLa){const y=proj.f(v,0)[1];g.push(`<line x1="0" x2="${W}" y1="${y.toFixed(1)}" y2="${y.toFixed(1)}"/>`)}
+  for(let v=Math.ceil(loL/dLo)*dLo;v<loR;v+=dLo){const x=proj.f(la,v)[0];g.push(`<line y1="0" y2="${H}" x1="${x.toFixed(1)}" x2="${x.toFixed(1)}"/>`)}
+  return{h:`<g stroke="var(--grid)" stroke-width="1">${g.join('')}</g>`,step}}
 function drawMap(){
-  const svg=$('map');
-  if(!S.track.length){svg.innerHTML='';$('mapbox').insertAdjacentHTML('beforeend','');svg.innerHTML=`<foreignObject x="0" y="0" width="100%" height="100%"><div xmlns="http://www.w3.org/1999/xhtml" class="empty" style="padding-top:22%"><b style="font:700 24px Barlow Condensed">No route yet</b><br>Import a GPX track from CalTopo, Gaia, AllTrails or your GPS, or load the sample.</div></foreignObject>`;return}
-  project();const{W,H,xy,s,k}=proj;svg.setAttribute('viewBox',`0 0 ${W} ${H}`);
-  // graticule: lines every ~1 km
-  const stepDeg=1000/111320,g=[];
-  const latMin=Math.min(...S.track.map(p=>p.lat))-.05,latMax=Math.max(...S.track.map(p=>p.lat))+.05;
-  const lonMin=Math.min(...S.track.map(p=>p.lon))-.08,lonMax=Math.max(...S.track.map(p=>p.lon))+.08;
-  for(let la=Math.ceil(latMin/stepDeg)*stepDeg;la<latMax;la+=stepDeg){const y=proj.f(la,0)[1];g.push(`<line x1="0" x2="${W}" y1="${y}" y2="${y}"/>`)}
-  const sl=stepDeg/k;for(let lo=Math.ceil(lonMin/sl)*sl;lo<lonMax;lo+=sl){const x=proj.f(0,lo)[0];g.push(`<line y1="0" y2="${H}" x1="${x}" x2="${x}"/>`)}
-  let h=`<g stroke="var(--grid)" stroke-width="1">${g.join('')}</g>`;
-  const dd=days();
-  dd.forEach((d,i)=>{const p=xy.slice(d.from.idx,d.to.idx+1).map(q=>q.map(v=>v.toFixed(1)).join(',')).join(' ');
-    h+=`<polyline points="${p}" fill="none" stroke="var(--bg)" stroke-width="8" stroke-linejoin="round" stroke-linecap="round"/><polyline points="${p}" fill="none" stroke="${COLORS[i%COLORS.length]}" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>`});
+  const svg=$('map');$('mapctl').hidden=!S.track.length;$('mtopo').hidden=!TOPO;$('mtopo').setAttribute('aria-pressed',topoOn);
+  if(!S.track.length){svg.innerHTML=`<foreignObject x="0" y="0" width="100%" height="100%"><div xmlns="http://www.w3.org/1999/xhtml" class="empty" style="padding-top:22%"><b style="font:700 24px Barlow Condensed">No route yet</b><br>Import a route from Suunto, CalTopo, Gaia or your GPS, or open one from My trips.</div></foreignObject>`;return}
+  project();const{W,H,xy}=proj;svg.setAttribute('viewBox',`0 0 ${W} ${H}`);
+  let h='<g id="mv">',gridStep=0;
+  if(topoOn)h+=tilesSvg(W,H);else{const g=gridSvg(W,H);if(g){h+=g.h;gridStep=g.step}}
+  const halo=topoOn?'#fff':'var(--bg)';
+  const dd=days(),st=Math.max(1,Math.floor(xy.length/3000));
+  dd.forEach((d,i)=>{const pts=[];for(let j=d.from.idx;j<=d.to.idx;j+=st)pts.push(xy[j][0].toFixed(1)+','+xy[j][1].toFixed(1));pts.push(xy[d.to.idx][0].toFixed(1)+','+xy[d.to.idx][1].toFixed(1));const p=pts.join(' ');
+    h+=`<polyline points="${p}" fill="none" stroke="${halo}" stroke-width="8" stroke-linejoin="round" stroke-linecap="round" opacity=".9"/><polyline points="${p}" fill="none" stroke="${COLORS[i%COLORS.length]}" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>`});
   const [sx,sy]=xy[0],[ex,ey]=xy[xy.length-1];
-  h+=`<circle cx="${sx}" cy="${sy}" r="9" fill="var(--band)" stroke="#fff" stroke-width="2"/><text x="${sx}" y="${sy-14}" text-anchor="middle" font-size="13" font-weight="600" fill="var(--ink)" paint-order="stroke" stroke="var(--bg)" stroke-width="4">${esc(thName('start'))}</text>`;
-  if(hav(S.track[0],S.track[S.track.length-1])>150)h+=`<rect x="${ex-8}" y="${ey-8}" width="16" height="16" fill="var(--band)" stroke="#fff" stroke-width="2"/><text x="${ex}" y="${ey+26}" text-anchor="middle" font-size="13" font-weight="600" fill="var(--ink)" paint-order="stroke" stroke="var(--bg)" stroke-width="4">${esc(thName('end'))}</text>`;
-  const lab=(S.pois||[]).length<=15;(S.pois||[]).forEach(p=>{const[x,y]=proj.f(p.lat,p.lon);h+=`<rect x="${x-5}" y="${y-5}" width="10" height="10" transform="rotate(45 ${x} ${y})" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"><title>${esc(p.name)}</title></rect>`+(lab?`<text x="${x+9}" y="${y+4}" font-size="11" fill="var(--mut)" paint-order="stroke" stroke="var(--bg)" stroke-width="3">${esc(p.name)}</text>`:'')});
-  const sorted=[...S.camps].sort((a,b)=>a.idx-b.idx);
-  sorted.forEach((c,i)=>{const[x,y]=proj.f(c.lat,c.lon),[tx,ty]=xy[c.idx];
-    if(hav(c,S.track[c.idx])>30)h+=`<line x1="${x}" y1="${y}" x2="${tx}" y2="${ty}" stroke="var(--ink)" stroke-dasharray="3 3"/>`;
+  const lbl=(x,y,t,sz=13,fw=600,fill='var(--ink)')=>`<text x="${x}" y="${y}" text-anchor="middle" font-size="${sz}" font-weight="${fw}" fill="${fill}" paint-order="stroke" stroke="${halo}" stroke-width="4">${t}</text>`;
+  h+=`<circle cx="${sx}" cy="${sy}" r="9" fill="#14352d" stroke="#fff" stroke-width="2"/>`+lbl(sx,sy-14,esc(thName('start')));
+  if(!isLoop())h+=`<rect x="${ex-8}" y="${ey-8}" width="16" height="16" fill="#14352d" stroke="#fff" stroke-width="2"/>`+lbl(ex,ey+26,esc(thName('end')));
+  const lab=(S.pois||[]).length<=15;(S.pois||[]).forEach(p=>{const[x,y]=proj.f(p.lat,p.lon);h+=`<rect x="${x-5}" y="${y-5}" width="10" height="10" transform="rotate(45 ${x} ${y})" fill="#fff" stroke="#15201d" stroke-width="2"><title>${esc(p.name)}</title></rect>`+(lab?`<text x="${x+9}" y="${y+4}" font-size="11" fill="var(--ink)" paint-order="stroke" stroke="${halo}" stroke-width="3">${esc(p.name)}</text>`:'')});
+  [...S.camps].sort((a,b)=>a.idx-b.idx).forEach((c,i)=>{const[x,y]=proj.f(c.lat,c.lon),[tx,ty]=xy[c.idx];
+    if(hav(c,S.track[c.idx])>30)h+=`<line x1="${x}" y1="${y}" x2="${tx}" y2="${ty}" stroke="#15201d" stroke-dasharray="3 3"/>`;
     h+=`<path d="M${x} ${y-15}L${x+13} ${y+8}L${x-13} ${y+8}Z" fill="${COLORS[i%COLORS.length]}" stroke="#fff" stroke-width="2"/><text x="${x}" y="${y+5}" text-anchor="middle" font-size="12" font-weight="700" fill="#fff">${i+1}</text>`});
-  if(cur!=null){const[x,y]=xy[cur];h+=`<circle cx="${x}" cy="${y}" r="11" fill="none" stroke="var(--ink)" stroke-width="2.5"/><circle cx="${x}" cy="${y}" r="3" fill="var(--ink)"/>`}
-  // scale bar
-  const unit=mi()?1609.34:1000,len=[.5,1,2,5,10].map(n=>n*unit).find(m=>m*s/111320>70)||10*unit,px=len*s/111320;
-  h+=`<g transform="translate(16 ${H-20})"><rect width="${px}" height="6" fill="var(--ink)"/><rect width="${px/2}" height="6" fill="var(--bg)" stroke="var(--ink)"/><text y="-6" font-size="12" fill="var(--mut)">${len/unit} ${mi()?'mi':'km'} · grid 1 km</text></g>`;
-  h+=`<g transform="translate(${W-28} 30)"><path d="M0 -14L7 6L0 2L-7 6Z" fill="var(--ink)"/><text y="22" text-anchor="middle" font-size="12" font-weight="700" fill="var(--ink)">N</text></g>`;
+  if(cur!=null){const[x,y]=xy[cur];h+=`<circle cx="${x}" cy="${y}" r="11" fill="none" stroke="#15201d" stroke-width="2.5"/><circle cx="${x}" cy="${y}" r="3" fill="#15201d"/>`}
+  h+='</g>';
+  const mpp=40075016.686*Math.cos(rad(WLat(view.cy)))/(256*view.k),unit=mi()?1609.34:1000;
+  const len=[.1,.2,.5,1,2,5,10,20,50].map(n=>n*unit).find(m=>m/mpp>70)||50*unit,px=len/mpp;
+  h+=`<g transform="translate(14 ${H-(topoOn?30:20)})"><rect x="-6" y="-20" width="${px+12}" height="32" rx="6" fill="${halo}" opacity="${topoOn?.8:0}"/><rect width="${px}" height="6" fill="#15201d"/><rect width="${px/2}" height="6" fill="#fff" stroke="#15201d"/><text y="-6" font-size="12" fill="var(--ink)">${len/unit} ${mi()?'mi':'km'}${gridStep?' · grid '+gridStep/1000+' km':''}</text></g>`;
+  h+=`<g transform="translate(${W-24} ${H-(topoOn?52:40)})"><path d="M0 -14L7 6L0 2L-7 6Z" fill="#15201d" stroke="#fff" stroke-width="1"/>${lbl(0,20,'N',12,700)}</g>`;
+  if(topoOn)h+=`<text x="${W-6}" y="${H-6}" text-anchor="end" font-size="10" fill="#15201d" paint-order="stroke" stroke="#fff" stroke-width="3">© OpenStreetMap contributors, SRTM · © OpenTopoMap (CC-BY-SA)</text>`;
   svg.innerHTML=h;
 }
-$('map').addEventListener('click',e=>{
-  if(!S.track.length||!proj)return;const r=$('map').getBoundingClientRect(),x=(e.clientX-r.left)*proj.W/r.width,y=(e.clientY-r.top)*proj.H/r.height;
-  let b=0,bd=1e18;proj.xy.forEach(([px,py],i)=>{const d=(px-x)**2+(py-y)**2;if(d<bd){bd=d;b=i}});setCur(b);
-});
+/* map gestures: drag to pan, pinch or wheel to zoom, tap to pick a spot */
+{const svg=$('map'),P=new Map();let g0=null,moved=false,raf=0;
+  const pt=e=>{const r=svg.getBoundingClientRect();return{x:e.clientX-r.left,y:e.clientY-r.top}};
+  const mid=a=>({x:(a[0].x+a[1].x)/2,y:(a[0].y+a[1].y)/2,d:Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y)||1});
+  const start=()=>{const a=[...P.values()];g0={v:{...view},a:a.map(p=>({...p})),m:a.length>1?mid(a):null}};
+  svg.addEventListener('pointerdown',e=>{if(!S.track.length||!view)return;try{svg.setPointerCapture(e.pointerId)}catch(err){}P.set(e.pointerId,pt(e));if(P.size===1)moved=false;start()});
+  svg.addEventListener('pointermove',e=>{if(!g0||!P.has(e.pointerId))return;P.set(e.pointerId,pt(e));const a=[...P.values()],mv=$('mv');if(!mv)return;
+    if(a.length===1){const dx=a[0].x-g0.a[0].x,dy=a[0].y-g0.a[0].y;if(Math.hypot(dx,dy)>6)moved=true;if(moved)mv.setAttribute('transform',`translate(${dx} ${dy})`)}
+    else if(g0.m){moved=true;const m=mid(a),sc=m.d/g0.m.d;mv.setAttribute('transform',`translate(${m.x-g0.m.x*sc} ${m.y-g0.m.y*sc}) scale(${sc})`)}});
+  const end=e=>{if(!P.has(e.pointerId))return;const a=[...P.values()],[W,H]=mapSize();
+    if(g0&&moved){if(g0.m&&a.length>1){const m=mid(a),k1=Math.max(1,Math.min(131072,g0.v.k*m.d/g0.m.d));const wx=g0.v.cx+(g0.m.x-W/2)/g0.v.k,wy=g0.v.cy+(g0.m.y-H/2)/g0.v.k;view={cx:wx-(m.x-W/2)/k1,cy:wy-(m.y-H/2)/k1,k:k1}}
+      else if(!g0.m){const dx=a[0].x-g0.a[0].x,dy=a[0].y-g0.a[0].y;view={...g0.v,cx:g0.v.cx-dx/g0.v.k,cy:g0.v.cy-dy/g0.v.k}}}
+    else if(g0&&!moved&&a.length===1&&e.type==='pointerup'&&proj){const{x,y}=a[0];let b=-1,bd=40*40;proj.xy.forEach(([px,py],i)=>{const d=(px-x)**2+(py-y)**2;if(d<bd){bd=d;b=i}});if(b>=0){P.delete(e.pointerId);g0=null;setCur(b);return}}
+    P.delete(e.pointerId);if(P.size){start();moved=true}else{g0=null;drawMap()}};
+  svg.addEventListener('pointerup',end);svg.addEventListener('pointercancel',end);
+  const zoomAt=(x,y,f)=>{const[W,H]=mapSize(),k1=Math.max(1,Math.min(131072,view.k*f)),wx=view.cx+(x-W/2)/view.k,wy=view.cy+(y-H/2)/view.k;view={cx:wx-(x-W/2)/k1,cy:wy-(y-H/2)/k1,k:k1}};
+  svg.addEventListener('wheel',e=>{if(!view)return;e.preventDefault();const p=pt(e);zoomAt(p.x,p.y,Math.exp(-e.deltaY*.0015));cancelAnimationFrame(raf);raf=requestAnimationFrame(drawMap)},{passive:false});
+  $('mzin').onclick=()=>{const[W,H]=mapSize();zoomAt(W/2,H/2,2);drawMap()};$('mzout').onclick=()=>{const[W,H]=mapSize();zoomAt(W/2,H/2,.5);drawMap()};
+  $('mfit').onclick=()=>{fitView();drawMap()};
+  $('mtopo').onclick=()=>{topoOn=!topoOn;try{localStorage.setItem('trailtopo',topoOn?'on':'off')}catch(e){}drawMap()};}
 function setCur(i){cur=i;const p=S.track[i];$('cursor').classList.add('on');
   $('curtxt').textContent=`${fd(D[i])} along · ${p.ele!=null?fe(p.ele):'no elevation'} · ${ll(p.lat,p.lon)}`;drawMap();drawProf()}
 $('mkcamp').onclick=()=>{if(cur==null)return;const p=S.track[cur];addCamp(cur,p.lat,p.lon);cur=null;$('cursor').classList.remove('on')};
@@ -399,7 +444,7 @@ function drawDays(){
   if(!S.track.length){$('days').innerHTML='<p class="note">Each day gets its own card with distance, climbing and a profile.</p>';return}
   $('days').innerHTML=days().map((d,i)=>`<article class="day" style="--c:${COLORS[i%COLORS.length]}"><h3>Day ${i+1}${dayDate(i)?' · '+esc(dayDate(i)):''}</h3><div class="route">${esc(d.from.name)} → ${esc(d.to.name)}</div><label class="dsurf">Trail<select data-surf="${i}" aria-label="Day ${i+1} trail surface">${surfOpts(d.surf)}</select></label><dl><div><dt>Distance</dt><dd>${fd(d.dist)}</dd></div><div><dt>Trail day, with breaks</dt><dd>${fh(withBrk(d.hrs))}</dd></div><div><dt>Gain</dt><dd>+${fe(d.up)}</dd></div><div><dt>Loss</dt><dd>−${fe(d.dn)}</dd></div><div><dt>Moving time</dt><dd>${fh(d.hrs)}</dd></div></dl>${mini(d,i)}<div class="note">Likely ${fh(withBrk(d.hrs)*.85)} to ${fh(withBrk(d.hrs)*1.15)} · High ${d.hi>-1e9?fe(d.hi):'–'} · Low ${d.lo<1e9?fe(d.lo):'–'}${d.to.lat!=null?' · Camp '+ll(d.to.lat,d.to.lon):''}</div></article>`).join('');
 }
-function head(){$('tname').value=S.name||'';$('tsub').textContent=S.track.length?(S.trackName||'Route')+' · '+S.track.length.toLocaleString()+' track points':'Start by importing a track'}
+function head(){if(document.activeElement!==$('tname'))$('tname').value=S.name||'';$('tsub').textContent=S.track.length?(S.trackName||'Route')+' · '+(S.id?'saved in My trips, changes save automatically':'not saved yet'):'Start by importing a route';$('savetrip').textContent=S.id?'Saved':'Save';$('savetrip').classList.toggle('pri',!S.id&&!!S.track.length)}
 function drawPace(){curve();$('phl').value=String(S.pace.hl??.5);const f=S.pace.factor||100;$('pf').value=f;$('pfo').textContent=f+'%';$('pb').value=S.pace.brk;$('pbo').textContent=S.pace.brk+' min';
   const sp=v=>mi()?(v/1.609).toFixed(1)+' mph':v.toFixed(1)+' km/h';
   $('pkey').innerHTML=[['Steep up 20%',20],['Flat',0],['Steep down −20%',-20]].map(([l,g])=>`<div class="stat"><b>${sp(speedAt(g))}</b><small>${l}</small></div>`).join('');
@@ -437,8 +482,12 @@ $('pcal').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const r=
   catch(err){toast('Could not read a recorded hike from that file')}e.target.value=''};
 
 /* ---------- data in/out ---------- */
-function save(){try{localStorage.setItem('trailplan',JSON.stringify(S))}catch(e){}}
-function load(o){S={name:'',trackName:'',units:'km',track:[],camps:[],legs:[],pois:[],f:{},...o};S.pois=S.pois||[];S.pace=o.pace&&Array.isArray(o.pace.recs)&&o.pace.recs.length>=8&&o.pace.v===2?o.pace:JSON.parse(JSON.stringify(MY_PACE));if(S.pace.hl==null)S.pace.hl=.5;CV=null;S.f=S.f||{};if(!S.legs.length&&S.track.length)S.legs=[{id:1,name:S.trackName||'Route',track:S.track}];rebuild();FIELDS.forEach(k=>$('f-'+k).value=S.f[k]||FDEF[k]||'');setUnits(S.units,true);cur=null;$('cursor').classList.remove('on');all()}
+let PACE=null,autoT=0;
+function tripData(){const o=JSON.parse(JSON.stringify(S));delete o.pace;delete o.track;return o}
+function tripRec(){const dd=S.track.length?days():[];return{id:S.id,name:S.name||S.trackName||'Untitled trip',updated:Date.now(),start:S.f.start||'',days:dd.length,dist:D.length?D[D.length-1]:0,data:tripData()}}
+function save(){try{localStorage.setItem('trailplan',JSON.stringify(tripData()));localStorage.setItem('trailpace',JSON.stringify(S.pace))}catch(e){}PACE=S.pace;
+  if(S.id&&S.track.length){clearTimeout(autoT);autoT=setTimeout(()=>{LIB.put(tripRec()).then(head).catch(()=>{})},700)}}
+function load(o){S={name:'',trackName:'',units:'km',track:[],camps:[],legs:[],pois:[],f:{},...o};S.pois=S.pois||[];S.pace=PACE||JSON.parse(JSON.stringify(MY_PACE));delete o.pace;if(S.pace.hl==null)S.pace.hl=.5;CV=null;S.f=S.f||{};if(!S.legs.length&&S.track.length)S.legs=[{id:1,name:S.trackName||'Route',track:S.track}];rebuild();FIELDS.forEach(k=>$('f-'+k).value=S.f[k]||FDEF[k]||'');setUnits(S.units,true);cur=null;$('cursor').classList.remove('on');all()}
 function parseGPX(txt){const x=new DOMParser().parseFromString(txt,'application/xml');if(x.querySelector('parsererror'))throw Error('bad');
   let pts=[...x.getElementsByTagName('trkpt')];if(!pts.length)pts=[...x.getElementsByTagName('rtept')];
   const tr=pts.map(p=>{const e=p.getElementsByTagName('ele')[0],tm=p.getElementsByTagName('time')[0];const t=tm?Date.parse(tm.textContent)/1000:NaN;return{lat:+p.getAttribute('lat'),lon:+p.getAttribute('lon'),ele:e?+e.textContent:null,t:isFinite(t)?t:null}}).filter(p=>isFinite(p.lat)&&isFinite(p.lon));
@@ -471,7 +520,8 @@ function parseGeo(txt){const g=JSON.parse(txt);const out=[];const walk=o=>{if(!o
   return{tr:out.map(c=>({lon:c[0],lat:c[1],ele:c[2]??null})),wpts:wp,nm:g.name}}
 async function readTrack(f){const buf=await f.arrayBuffer(),u=new Uint8Array(buf);if(u.length>12&&String.fromCharCode(u[8],u[9],u[10],u[11])==='.FIT')return parseFIT(buf);const txt=new TextDecoder().decode(u).replace(/^\uFEFF/,'');return/^\s*[{[]/.test(txt)?parseGeo(txt):parseGPX(txt)}
 $('gpx').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(f)importFile(f)};
-async function importFile(f){try{const r=await readTrack(f);r.tr.forEach(p=>delete p.t);
+async function importFile(f){try{if(/\.json$/i.test(f.name)||f.size<30e6){const head=await f.slice(0,1).text();if(head==='{'){let o=null;try{o=JSON.parse(await f.text())}catch(e){}if(o&&(o.trailplanner||(Array.isArray(o.camps)&&(Array.isArray(o.legs)||Array.isArray(o.track)))))return importTrip(o.trip||o)}}
+  const r=await readTrack(f);r.tr.forEach(p=>delete p.t);
   if(r.tr.length<2)throw Error('none');
   pending={...r,nm:r.nm||f.name.replace(/\.\w+$/,'')};
   if(!S.legs.length)place('new');else openChoose()}
@@ -485,7 +535,7 @@ $('chopts').addEventListener('click',e=>{const v=e.target.closest('button')?.dat
 $('choose').addEventListener('click',e=>{if(e.target.id==='choose')closeChoose()});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('choose').classList.contains('on'))closeChoose()});
 function place(v){const p=pending;if(!p)return;const leg={id:Date.now(),name:p.nm,track:p.tr};let msg;
-  if(v==='new'){S.legs=[leg];S.camps=[];S.pois=[];S.th={};S.name=p.nm;msg='Route loaded as Day 1'}
+  if(v==='new'){stash();delete S.id;S.surf={};S.legs=[leg];S.camps=[];S.pois=[];S.th={};S.name=p.nm;msg='Route loaded as Day 1'}
   else if(v==='add'){S.legs.push(leg);msg='Added as Day '+S.legs.length}
   else{const i=+v;leg.camp=S.legs[i].camp;S.legs[i]=leg;msg='Day '+(i+1)+' replaced'}
   rebuild();cur=null;$('cursor').classList.remove('on');save();all();toast(msg+(p.tr.some(q=>q.ele!=null)?'':' (no elevation in file)'));
@@ -507,8 +557,8 @@ function applyWps(use){const{leg,list}=wpPend;wpPend=null;$('wps').classList.rem
     else{S.camps.push({id:Math.random(),name:w.name,lat:w.lat,lon:w.lon,legId:leg.id,k:w.k,idx:0});nc++}});
   rebuild();save();all();toast(nc?nc+(nc>1?' campsites':' campsite')+' set from waypoints':'Waypoints kept as points of interest')}
 $('wpok').onclick=()=>applyWps(true);$('wpnone').onclick=()=>applyWps(false);
-$('openjson').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const o=JSON.parse(await f.text());if(!Array.isArray(o.track)&&!Array.isArray(o.legs))throw 0;load(o);save();toast('Trip opened')}catch(err){toast('That is not a trip file')}e.target.value=''};
 $('tname').oninput=e=>{S.name=e.target.value;save()};
+$('tname').onblur=head;
 $('trip').addEventListener('input',e=>{FIELDS.forEach(k=>S.f[k]=$('f-'+k).value);if(e.target.id==='f-start'){CV=null;if(S.pace.hl)setBrk();save();all()}else{save();drawDays()}drawDates()});
 function setUnits(u,quiet){S.units=u;$('u-km').setAttribute('aria-pressed',u==='km');$('u-mi').setAttribute('aria-pressed',u==='mi');if(!quiet){save();all();if(cur!=null)setCur(cur)}}
 $('u-km').onclick=()=>setUnits('km');$('u-mi').onclick=()=>setUnits('mi');
@@ -517,10 +567,22 @@ function sample(){let lat=51.205,lon=-115.62,h=0,tr=[];
   for(let i=0;i<900;i++){h+=Math.sin(i/37)*.09+Math.sin(i/11)*.05;const a=i/900*Math.PI*1.7+h*.4;lat+=Math.cos(a)*.00042;lon+=Math.sin(a)*.00068;
     const e=1480+620*Math.sin(i/900*Math.PI*3.1)**2+180*Math.sin(i/53)+60*Math.sin(i/9)+i*.35;tr.push({lat,lon,ele:Math.round(e)})}
   return tr}
-$('sample').onclick=()=>{load({name:'Ridge & Lakes Traverse',units:S.units,legs:[{id:1,name:'Sample route (made up, not a real trail)',track:sample()}],camps:[],f:S.f});const n=$('ndays');n.innerHTML='<option value="3" selected>3</option>';$('auto').click()};
+function loadSample(){load({name:'Ridge & Lakes Traverse',units:S.units,legs:[{id:1,name:'Sample route (made up, not a real trail)',track:sample()}],camps:[],f:{}});const n=$('ndays');n.innerHTML='<option value="3" selected>3</option>';$('auto').click()}
 
 /* ---------- PDF ---------- */
-function makePDF(){
+function pdfFit(mw,mh){let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;[...S.track,...S.camps].forEach(p=>{const[x,y]=MW(p.lat,p.lon);x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y)});
+  return{cx:(x0+x1)/2,cy:(y0+y1)/2,k:Math.min((mw-30)/((x1-x0)||1e-6),(mh-30)/((y1-y0)||1e-6))}}
+async function topoForPdf(){if(!topoOn)return null;const mw=532,mh=300,SC=2,fit=pdfFit(mw,mh),W=mw*SC,H=mh*SC,k=fit.k*SC;
+  const z=Math.max(1,Math.min(16,Math.ceil(Math.log2(k)))),n=2**z,ts=256*k/n;
+  const wx0=fit.cx-W/2/k,wy0=fit.cy-H/2/k,tx0=Math.floor(wx0/256*n),ty0=Math.floor(wy0/256*n),tx1=Math.floor((fit.cx+W/2/k)/256*n),ty1=Math.floor((fit.cy+H/2/k)/256*n);
+  if((tx1-tx0+1)*(ty1-ty0+1)>80)return null;
+  const cv=document.createElement('canvas');cv.width=W;cv.height=H;const ctx=cv.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,W,H);let got=0;
+  const jobs=[];for(let ty=ty0;ty<=ty1;ty++)for(let tx=tx0;tx<=tx1;tx++)jobs.push([tx,ty]);
+  for(let i=0;i<jobs.length;i+=4)await Promise.all(jobs.slice(i,i+4).map(async([tx,ty])=>{try{const r=await Promise.race([fetch(TILE(z,((tx%n)+n)%n,ty)),new Promise((_,no)=>setTimeout(()=>no(0),8000))]);if(!r.ok)return;
+    const bm=await createImageBitmap(await r.blob());ctx.drawImage(bm,(tx*256/n-fit.cx)*k+W/2,(ty*256/n-fit.cy)*k+H/2,ts+1,ts+1);got++}catch(e){}}));
+  if(!got)return null;ctx.fillStyle='rgba(255,255,255,.12)';ctx.fillRect(0,0,W,H);
+  return{url:cv.toDataURL('image/jpeg',.82),fit}}
+function makePDF(topoImg){
   const{jsPDF}=window.jspdf;const doc=new jsPDF({unit:'pt',format:'letter'});const PW=612,M=40;let y=M;
   const dd=days(),a=seg(0,S.track.length-1),f=S.f,t=S.track;
   const hex=c=>[parseInt(c.slice(1,3),16),parseInt(c.slice(3,5),16),parseInt(c.slice(5,7),16)];
@@ -536,16 +598,18 @@ function makePDF(){
   const kv=[['Start date',f.start?new Date(f.start+'T12:00').toLocaleDateString(undefined,{dateStyle:'full'}):''],['Planned exit',TD?TD.end.toLocaleDateString(undefined,{dateStyle:'full'})+` (${TD.n} days, ${TD.n-1} nights)`:''],[isLoop()?'Trailhead (loop)':'Start trailhead',thName('start')+' · '+ll(t[0].lat,t[0].lon)],...(isLoop()?[]:[['Finish trailhead',thName('end')+' · '+ll(t[t.length-1].lat,t[t.length-1].lon)]]),['Emergency contact',[f.contact,f.cphone].filter(Boolean).join(' · ')],['Vehicle',f.vehicle],['Gear / comms',f.gear],['Party',f.party]];
   kv.forEach(([k,v])=>{txt(k,M,y,{s:9,b:1,c:[90,103,99]});y+=Math.max(14,txt(v,M+110,y,{s:10,w:PW-2*M-110}))+2});
   // map
-  y+=6;const mw=PW-2*M,mh=230,la0=t.reduce((s,p)=>s+p.lat,0)/t.length,k=Math.cos(rad(la0));
-  let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;[...t,...S.camps].forEach(p=>{x0=Math.min(x0,p.lon*k);x1=Math.max(x1,p.lon*k);y0=Math.min(y0,-p.lat);y1=Math.max(y1,-p.lat)});
-  const sc=Math.min((mw-30)/((x1-x0)||1e-6),(mh-30)/((y1-y0)||1e-6)),ox=M+(mw-(x1-x0)*sc)/2,oy=y+(mh-(y1-y0)*sc)/2,P=(la,lo)=>[ox+(lo*k-x0)*sc,oy+(-la-y0)*sc];
+  y+=6;const mw=PW-2*M,mh=topoImg?300:230;
+  if(topoImg){doc.addImage(topoImg.url,'JPEG',M,y,mw,mh)}
+  const MP=topoImg?topoImg.fit:pdfFit(mw,mh),P=(la,lo)=>{const[wx,wy]=MW(la,lo);return[M+mw/2+(wx-MP.cx)*MP.k,y+mh/2+(wy-MP.cy)*MP.k]};
   doc.setDrawColor(220,226,223);doc.setLineWidth(.6);doc.rect(M,y,mw,mh);
+  if(topoImg){doc.setLineCap('round');doc.setLineJoin('round');dd.forEach((d)=>{doc.setDrawColor(255,255,255);doc.setLineWidth(4.2);const st=Math.max(1,Math.floor((d.to.idx-d.from.idx)/400));let prev=P(t[d.from.idx].lat,t[d.from.idx].lon);for(let j=d.from.idx+st;j<=d.to.idx+st-1;j+=st){const q=P(t[Math.min(j,d.to.idx)].lat,t[Math.min(j,d.to.idx)].lon);doc.line(prev[0],prev[1],q[0],q[1]);prev=q}})}
   doc.setLineCap('round');doc.setLineJoin('round');
   dd.forEach((d,i)=>{doc.setDrawColor(...hex(COLORS[i%COLORS.length]));doc.setLineWidth(2.2);const st=Math.max(1,Math.floor((d.to.idx-d.from.idx)/400));let prev=P(t[d.from.idx].lat,t[d.from.idx].lon);for(let j=d.from.idx+st;j<=d.to.idx+st-1;j+=st){const q=P(t[Math.min(j,d.to.idx)].lat,t[Math.min(j,d.to.idx)].lon);doc.line(prev[0],prev[1],q[0],q[1]);prev=q}});
   const[sx,sy]=P(t[0].lat,t[0].lon);doc.setFillColor(20,53,45);doc.circle(sx,sy,4,'F');txt(thName('start'),sx+6,sy-5,{s:8,b:1});if(!isLoop()){const[fx,fy]=P(t[t.length-1].lat,t[t.length-1].lon);doc.rect(fx-3.5,fy-3.5,7,7,'F');txt(thName('end'),fx+6,fy+10,{s:8,b:1})}
   [...S.camps].sort((a,b)=>a.idx-b.idx).forEach((c,i)=>{const[cx,cy]=P(c.lat,c.lon);doc.setFillColor(...hex(COLORS[i%COLORS.length]));doc.triangle(cx,cy-7,cx+6,cy+4,cx-6,cy+4,'F');txt(String(i+1),cx+8,cy+3,{s:8,b:1})});
   txt('N',M+mw-24,y+14,{s:9,b:1});
-  y+=mh+20;
+  if(topoImg)txt('Map: © OpenStreetMap contributors, SRTM · © OpenTopoMap (CC-BY-SA)',M,y+mh+9,{s:7,c:[120,130,126]});
+  y+=mh+(topoImg?24:20);
   // table
   const cols=[['Day',M],['Date',M+30],['From → To',M+100],['Dist',M+262],['Gain',M+310],['Loss',M+360],['Time',M+410],['Camp GPS',M+452]];
   const thead=()=>{doc.setFillColor(240,243,241);doc.rect(M,y-11,PW-2*M,16,'F');cols.forEach(([c,x])=>txt(c,x+2,y,{s:8,b:1,c:[90,103,99]}));y+=16};
@@ -574,11 +638,40 @@ async function give(name,data){if(NB){try{const blob=data instanceof Blob?data:n
     NB.saveFile(name,b64,MIME[name.split('.').pop()]||'application/octet-stream')}catch(e){toast('Could not save the file')}return}
   if(!dl){$('pdfnote').textContent='Saving files is not available in this view. Open the page on claude.ai in a browser.';return}
   try{await dl.save({filename:name,data});toast('Saved '+name)}catch(e){if(e&&e.code==='declined')return;if(e&&e.code==='host_unavailable')$('pdfnote').textContent='This app can\'t save files. Open the page in a browser or on a computer.';else toast('Could not save the file')}}
-$('pdf').onclick=()=>{if(!S.track.length)return toast('Load a route first');if(!window.jspdf)return toast('PDF library did not load; check your connection');give(slug()+'-trip-plan.pdf',makePDF())};
-$('savejson').onclick=()=>{if(!S.track.length)return toast('Nothing to save yet');give(slug()+'.trip.json',JSON.stringify(S))};
+$('pdf').onclick=async()=>{if(!S.track.length)return toast('Load a route first');if(!window.jspdf)return toast('PDF library did not load; check your connection');const b=$('pdf');b.disabled=true;if(topoOn)toast('Preparing the map…');try{const ti=await topoForPdf();give(slug()+'-trip-plan.pdf',makePDF(ti))}finally{b.disabled=false}};
+$('sharetrip').onclick=()=>{if(!S.track.length)return toast('Nothing to share yet');const t=tripData();t.f={start:S.f.start||'',buf:S.f.buf,otime:S.f.otime,notes:S.f.notes||''};delete t.id;give(slug()+'.trailplan.json',JSON.stringify({trailplanner:1,version:'0.261102',trip:t}))};
 
-let saved=null;try{saved=JSON.parse(localStorage.getItem('trailplan'))}catch(e){}
-if(saved&&Array.isArray(saved.track)&&saved.track.length)load(saved);else $('sample').click();
+const LIB={db:null,ls:false,
+  open(){if(this.db)return Promise.resolve(this.db);return new Promise((ok,no)=>{try{const r=indexedDB.open('trailplanner',1);r.onupgradeneeded=()=>r.result.createObjectStore('trips',{keyPath:'id'});r.onsuccess=()=>{this.db=r.result;ok(this.db)};r.onerror=()=>no(r.error)}catch(e){no(e)}})},
+  async tx(mode,fn){const db=await this.open();return new Promise((ok,no)=>{const t=db.transaction('trips',mode);const r=fn(t.objectStore('trips'));t.oncomplete=()=>ok(r&&r.result);t.onerror=()=>no(t.error)})},
+  lsAll(){try{return JSON.parse(localStorage.getItem('trailtrips')||'{}')}catch(e){return{}}},lsSet(o){localStorage.setItem('trailtrips',JSON.stringify(o))},
+  async run(idb,ls){if(!this.ls){try{return await idb()}catch(e){this.ls=true}}return ls()},
+  all(){return this.run(()=>this.tx('readonly',s=>s.getAll()),()=>Object.values(this.lsAll()))},
+  put(r){return this.run(()=>this.tx('readwrite',s=>s.put(r)),()=>{const o=this.lsAll();o[r.id]=r;this.lsSet(o)})},
+  del(id){return this.run(()=>this.tx('readwrite',s=>s.delete(id)),()=>{const o=this.lsAll();delete o[id];this.lsSet(o)})}};
+const newId=()=>'t'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+function stash(){if(!S.id&&S.track.length&&!/^Sample route/.test(S.legs[0]?.name||'')){S.id=newId();if(!S.name)S.name='Unsaved trip, '+new Date().toLocaleDateString();LIB.put(tripRec()).catch(()=>{});toast('Your previous trip was kept in My trips')}}
+async function saveTrip(){if(!S.track.length)return toast('Import a route first');const first=!S.id;if(first)S.id=newId();if(!S.name)S.name=S.trackName||'Untitled trip';
+  try{await LIB.put(tripRec());save();head();toast(first?'Saved to My trips':'Trip saved')}catch(e){if(first)delete S.id;toast('Could not save on this device')}}
+async function importTrip(t){stash();t=JSON.parse(JSON.stringify(t));delete t.pace;t.id=newId();if(!t.name)t.name='Shared trip';load(t);try{await LIB.put(tripRec());save();head();toast('Trip added to My trips')}catch(e){toast('Trip opened, but it could not be saved')}}
+async function openTrips(){$('trips').classList.add('on');$('tripnote').innerHTML=!S.id&&S.track.length&&!/^Sample route/.test(S.legs[0]?.name||'')?'<p class="note" style="margin:6px 0 0">The trip you have open isn\'t saved. <button class="x" id="tsavecur">Save it</button></p>':'';
+  let list=[];try{list=(await LIB.all()).sort((a,b)=>b.updated-a.updated)}catch(e){}
+  const fmtD=v=>new Date(v).toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'});
+  $('triplist').innerHTML=list.length?list.map(r=>`<div class="trow${r.id===S.id?' cur':''}"><div><b>${esc(r.name)}</b><small>${r.days} day${r.days===1?'':'s'} · ${fd(r.dist||0)}${r.start?' · starts '+esc(fmtD(r.start+'T12:00')):''} · saved ${esc(fmtD(r.updated))}</small></div><div class="btns"><button class="pri" data-topen="${esc(r.id)}">Open</button><button data-tshare="${esc(r.id)}">Share</button><button data-tdel="${esc(r.id)}">Delete</button></div></div>`).join(''):'<p class="note">No saved trips yet. Tap Save at the top to keep the trip you are planning.</p>'}
+$('mytrips').onclick=openTrips;$('savetrip').onclick=saveTrip;$('tclose').onclick=()=>$('trips').classList.remove('on');
+$('trips').addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;if(e.target.id==='trips'){$('trips').classList.remove('on');return}
+  if(b.id==='tsavecur'){await saveTrip();openTrips();return}
+  const all=async()=>{try{return await LIB.all()}catch(err){return[]}};
+  if(b.dataset.topen){const r=(await all()).find(x=>x.id===b.dataset.topen);if(!r)return;if(r.id!==S.id)stash();load({...r.data,id:r.id});save();$('trips').classList.remove('on');toast('Opened '+r.name)}
+  if(b.dataset.tshare){const r=(await all()).find(x=>x.id===b.dataset.tshare);if(!r)return;const t=JSON.parse(JSON.stringify(r.data));const f=t.f||{};t.f={start:f.start||'',buf:f.buf,otime:f.otime,notes:f.notes||''};delete t.id;give((r.name||'trip').replace(/[^\w-]+/g,'-').toLowerCase()+'.trailplan.json',JSON.stringify({trailplanner:1,version:'0.261102',trip:t}))}
+  if(b.dataset.tdel){if(b.dataset.armed!=='1'){b.dataset.armed='1';b.textContent='Tap again to delete';setTimeout(()=>{if(b.isConnected){b.dataset.armed='';b.textContent='Delete'}},3000);return}
+    await LIB.del(b.dataset.tdel).catch(()=>{});if(b.dataset.tdel===S.id){delete S.id;save();head()}toast('Trip deleted');openTrips()}});
+$('tnew').onclick=()=>{stash();load({name:'',legs:[],camps:[],f:{},units:S.units});save();$('trips').classList.remove('on');toast('New trip started. Import a route to begin.')};
+$('tsample').onclick=()=>{stash();loadSample();save();$('trips').classList.remove('on')};
+let saved=null;try{saved=JSON.parse(localStorage.getItem('trailplan'));PACE=JSON.parse(localStorage.getItem('trailpace')||'null')}catch(e){}
+if(!PACE&&saved&&saved.pace&&saved.pace.v===2&&Array.isArray(saved.pace.recs))PACE=saved.pace;
+if(saved&&(Array.isArray(saved.legs)||Array.isArray(saved.track)))load(saved);else loadSample();
+if(saved&&!saved.id&&saved.legs&&saved.legs.length&&!/^Sample route/.test(saved.legs[0].name||'')){/* keep previous work safe on upgrade */S.id=newId();if(!S.name)S.name='My trip';LIB.put(tripRec()).then(()=>{save();head()}).catch(()=>{delete S.id})}
 const ro=new ResizeObserver(()=>{drawMap();drawProf();drawPace()});ro.observe($('pfig'));ro.observe($('mapbox'));ro.observe($('prof'));
 window.__nativeImport=(name,b64)=>{try{const bin=atob(b64),u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);importFile(new File([u],name))}catch(e){toast('Could not read the shared file')}};
 window.__nativeError=m=>toast(String(m));window.__nativeStatus=m=>toast(String(m));

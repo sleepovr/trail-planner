@@ -23,8 +23,10 @@ import androidx.webkit.WebViewAssetLoader;
 
 import org.json.JSONObject;
 
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -32,7 +34,10 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.Semaphore;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.regex.Matcher;
@@ -50,6 +55,11 @@ public class MainActivity extends Activity {
     private static final String HOME = "https://appassets.androidplatform.net/assets/index.html";
     private static final int PICK_FILE = 42;
     private static final int MAX_BYTES = 25 * 1024 * 1024;
+    private static final String UA = "TrailPlanner/0.261102 (Android; personal hiking trip planner)";
+    private static final Pattern TILE_PATH = Pattern.compile("^/tiles/(\\d{1,2})/(\\d{1,6})/(\\d{1,6})\\.png$");
+    private static final long TILE_REFRESH_MS = 60L * 24 * 3600 * 1000; // re-check a cached tile after 60 days
+    // OpenTopoMap is a volunteer-run server: never more than 2 downloads at once
+    private final Semaphore tileSlots = new Semaphore(2);
 
     private WebView web;
     private ValueCallback<Uri[]> fileCallback;
@@ -77,7 +87,11 @@ public class MainActivity extends Activity {
         web.setWebViewClient(new WebViewClient() {
             @Override
             public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
-                return assets.shouldInterceptRequest(request.getUrl());
+                Uri u = request.getUrl();
+                if ("appassets.androidplatform.net".equals(u.getHost()) && u.getPath() != null && u.getPath().startsWith("/tiles/")) {
+                    return tile(u.getPath());
+                }
+                return assets.shouldInterceptRequest(u);
             }
 
             @Override
@@ -155,6 +169,76 @@ public class MainActivity extends Activity {
     protected void onDestroy() {
         io.shutdownNow();
         super.onDestroy();
+    }
+
+    // ---------- topo map tiles ----------
+    // Tiles the map shows are fetched from OpenTopoMap as you view them and kept on the phone,
+    // so areas you looked at while planning still show with no signal. No bulk area downloads.
+
+    private WebResourceResponse tile(String path) {
+        Matcher m = TILE_PATH.matcher(path);
+        if (!m.matches()) return notFound();
+        int z = Integer.parseInt(m.group(1));
+        long x = Long.parseLong(m.group(2)), y = Long.parseLong(m.group(3));
+        if (z > 17 || x >= (1L << z) || y >= (1L << z)) return notFound();
+        File f = new File(getFilesDir(), "tiles/" + z + "/" + x + "/" + y + ".png");
+        boolean fresh = f.exists() && System.currentTimeMillis() - f.lastModified() < TILE_REFRESH_MS;
+        if (fresh) return fileResponse(f);
+        byte[] data = null;
+        try {
+            tileSlots.acquire();
+            try {
+                char sub = "abc".charAt((int) ((x + y) % 3));
+                HttpURLConnection c = (HttpURLConnection) new URL("https://" + sub + ".tile.opentopomap.org/" + z + "/" + x + "/" + y + ".png").openConnection();
+                c.setConnectTimeout(10000);
+                c.setReadTimeout(20000);
+                c.setRequestProperty("User-Agent", UA);
+                if (c.getResponseCode() == 200) {
+                    try (InputStream in = c.getInputStream()) {
+                        data = readAll(in);
+                    }
+                }
+                c.disconnect();
+            } finally {
+                tileSlots.release();
+            }
+        } catch (Exception ignored) {
+        }
+        if (data != null && data.length > 0) {
+            try {
+                File dir = f.getParentFile();
+                if (dir != null && (dir.exists() || dir.mkdirs())) {
+                    File tmp = new File(dir, y + ".tmp");
+                    try (FileOutputStream out = new FileOutputStream(tmp)) {
+                        out.write(data);
+                    }
+                    if (!tmp.renameTo(f)) tmp.delete();
+                }
+            } catch (Exception ignored) {
+            }
+            return pngResponse(new ByteArrayInputStream(data));
+        }
+        if (f.exists()) return fileResponse(f); // offline: an old tile beats no tile
+        return notFound();
+    }
+
+    private WebResourceResponse fileResponse(File f) {
+        try {
+            return pngResponse(new FileInputStream(f));
+        } catch (Exception e) {
+            return notFound();
+        }
+    }
+
+    private static WebResourceResponse pngResponse(InputStream in) {
+        Map<String, String> h = new HashMap<>();
+        h.put("Cache-Control", "max-age=604800");
+        h.put("Access-Control-Allow-Origin", "*");
+        return new WebResourceResponse("image/png", null, 200, "OK", h, in);
+    }
+
+    private static WebResourceResponse notFound() {
+        return new WebResourceResponse("image/png", null, 404, "Not Found", new HashMap<>(), new ByteArrayInputStream(new byte[0]));
     }
 
     // ---------- incoming shares ----------
@@ -258,7 +342,7 @@ public class MainActivity extends Activity {
             c.setInstanceFollowRedirects(false);
             c.setConnectTimeout(15000);
             c.setReadTimeout(30000);
-            c.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android) TrailPlanner/0.1126");
+            c.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android) TrailPlanner/0.261102");
             c.setRequestProperty("Accept", "application/gpx+xml,application/xml,text/html,*/*");
             int code = c.getResponseCode();
             if (code == 301 || code == 302 || code == 303 || code == 307 || code == 308) {
