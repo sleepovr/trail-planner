@@ -223,7 +223,7 @@ input[type=range]{border:0;padding:0;accent-color:var(--blaze);background:none}
   <div class="wpl" id="wplist"></div>
   <div class="opts"><button class="pri" id="wpok">Use ticked as campsites</button><button id="wpnone">None are campsites</button></div>
 </div></div>
-<footer class="band" style="padding-block:18px;color:var(--mut);font-size:13px"><div class="wrap">Trail Planner · beta v0.261107 · Times and distances are estimates. Always carry a map and tell someone your plan.</div></footer>
+<footer class="band" style="padding-block:18px;color:var(--mut);font-size:13px"><div class="wrap">Trail Planner · beta v0.261108 · Times and distances are estimates. Always carry a map and tell someone your plan.</div></footer>
 <div class="toast" id="toast" role="status"></div>
 
 <script src="jspdf.umd.min.js" onerror="this.remove()"></script>
@@ -358,13 +358,17 @@ function parkBlocks(){const ids=parkIds(),det=S.parksDet&&S.parksDet.key===route
       else out.push({title:n,lines:PARKS.npother.lines})}}
   return out}
 function parkIds(){const v=S.f.park||'auto';if(v==='none')return[];if(v!=='auto')return[v];return(S.parksDet&&S.parksDet.key===routeKey())?S.parksDet.ids:[]}
+const OVERPASS=['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter','https://maps.mail.ru/osm/tools/overpass/api/interpreter'];
 const NBP={};let pCount=0;window.__nativeText=(id,text,err)=>{const p=NBP[id];if(!p)return;delete NBP[id];text!=null?p.ok(text):p.no(new Error(err||'failed'))};
-const nbText=url=>new Promise((ok,no)=>{const id='q'+(++pCount);NBP[id]={ok,no};NB.fetchText(url,id);setTimeout(()=>{if(NBP[id]){delete NBP[id];no(new Error('timeout'))}},40000)});
+const nbText=url=>new Promise((ok,no)=>{const id='q'+(++pCount);NBP[id]={ok,no};NB.fetchText(url,id);setTimeout(()=>{if(NBP[id]){delete NBP[id];no(new Error('no reply in 30 s'))}},30000)});
 let detecting=false,pkFail={key:'',t:0};
 async function detectParks(manual){if(!NB||!NB.fetchText||!S.track.length||detecting)return;detecting=true;const key=routeKey();$('pkstat').textContent='Checking which park the route is in…';
   try{const t=S.track,pts=[t[0],t[t.length-1],...S.camps];for(let i=1;i<10;i++)pts.push(t[Math.floor(i*(t.length-1)/10)]);
     const q='[out:json][timeout:25];('+pts.map(p=>`is_in(${p.lat.toFixed(5)},${p.lon.toFixed(5)});`).join('')+');area._[name];out tags;';
-    const res=JSON.parse(await nbText('https://overpass-api.de/api/interpreter?data='+encodeURIComponent(q)));
+    let res=null;const errs=[];
+    for(const ep of OVERPASS){try{const txt=await nbText(ep+'?data='+encodeURIComponent(q));const j=JSON.parse(txt);if(!Array.isArray(j.elements))throw new Error(j.remark||'unexpected reply');if(!j.elements.length&&j.remark)throw new Error(j.remark);res=j;break}
+      catch(err){errs.push(new URL(ep).host+': '+String(err.message||err).slice(0,80));$('pkstat').textContent='Checking which park the route is in… (trying another server)'}}
+    if(!res)throw new Error(errs.join('; '));
     const tags=(res.elements||[]).map(e=>e.tags||{}),prov=(tags.find(x=>x.admin_level==='4')||{}).name||'';const ids=[],np=[],pn={};
     const lat=t[0].lat;
     for(const g of tags){const n=g.name||'';if(!/park|protected_area|nature_reserve/.test((g.boundary||'')+(g.leisure||''))&&!/Park|Wildland|Country/.test(n))continue;
@@ -377,7 +381,7 @@ async function detectParks(manual){if(!NB||!NB.fetchText||!S.track.length||detec
     const online={};if(np.length){$('pkstat').textContent='Looking up '+np.join(', ')+' on parks.canada.ca…';try{const rows=await pcTable();np.forEach(n=>{const r=pcMatch(rows.rows,n);if(r)online[n]={loc:r[0],lines:r[1],t:rows.t}})}catch(e){}}
     S.parksDet={key,ids,np,pn,online,names:[...new Set(tags.filter(g=>/National Park|National Marine|Provincial Park|Wildland|Kananaskis|Provincial Recreation Area/i.test(g.name||'')).map(g=>g.name))].slice(0,4)};save();
     if(manual)toast(ids.length?'Found: '+S.parksDet.names.join(', '):'This route is not inside a park I have numbers for')}
-  catch(e){pkFail={key,t:Date.now()};$('pkstat').textContent='Could not check online. Choose the park below, or tap Check again with a connection.';detecting=false;return}
+  catch(e){pkFail={key,t:Date.now(),msg:String(e.message||e)};$('pkstat').textContent='Could not check online. Choose the park below, or tap Check again. ('+pkFail.msg+')';detecting=false;return}
   detecting=false;drawPark()}
 function drawPark(){const sel=$('f-park');if(!sel)return;const v=S.f.park||'auto';
   if(!sel.options.length)sel.innerHTML='<option value="auto">Detect from the route</option>'+Object.entries(PARKS).map(([k,p])=>`<option value="${k}">${p.name}</option>`).join('')+'<option value="none">Not in a park: just 911</option>';
@@ -385,7 +389,7 @@ function drawPark(){const sel=$('f-park');if(!sel)return;const v=S.f.park||'auto
   if(v==='auto'){if(!NB)$('pkstat').textContent='Choose the park: automatic detection works in the Android app.';
     else if(!S.track.length)$('pkstat').textContent='Import a route first.';
     else if(det)$('pkstat').textContent=det.ids.length?'Detected: '+(det.names.join(', ')||det.ids.map(i=>PARKS[i].name).join(', ')):'No park found along this route. Choose one below if that is wrong.';
-    else if(!detecting&&!(pkFail.key===routeKey()&&Date.now()-pkFail.t<120000))detectParks()}
+    else if(pkFail.key===routeKey()&&Date.now()-pkFail.t<120000)$('pkstat').textContent='Could not check online. Choose the park below, or tap Check again. ('+pkFail.msg+')';else if(!detecting)detectParks()}
   else $('pkstat').textContent='Chosen by you.';
   const bl=parkBlocks();$('pklines').innerHTML=bl.length?bl.map(b=>`<div class="pkh">${esc(b.title)}</div>`+b.lines.map(([l,n])=>`<div class="pk"><b>${esc(l)}</b><span>${esc(n)}</span></div>`).join('')+(b.src?`<p class="note" style="margin:2px 0 0">${esc(b.src)}</p>`:'')).join(''):'<div class="pk"><b>Emergency</b><span>911</span></div>';
   $('pkrefresh').hidden=!NB||!S.track.length}
@@ -744,7 +748,7 @@ async function give(name,data){if(NB){try{const blob=data instanceof Blob?data:n
   if(!dl){$('pdfnote').textContent='Saving files is not available in this view. Open the page on claude.ai in a browser.';return}
   try{await dl.save({filename:name,data});toast('Saved '+name)}catch(e){if(e&&e.code==='declined')return;if(e&&e.code==='host_unavailable')$('pdfnote').textContent='This app can\'t save files. Open the page in a browser or on a computer.';else toast('Could not save the file')}}
 $('pdf').onclick=async()=>{if(!S.track.length)return toast('Load a route first');if(!window.jspdf)return toast('PDF library did not load; check your connection');const b=$('pdf');b.disabled=true;if(topoOn)toast('Preparing the map…');try{const ti=await topoForPdf();give(slug()+'-trip-plan.pdf',makePDF(ti))}finally{b.disabled=false}};
-$('sharetrip').onclick=()=>{if(!S.track.length)return toast('Nothing to share yet');const t=tripData();t.f={start:S.f.start||'',buf:S.f.buf,otime:S.f.otime,notes:S.f.notes||''};delete t.id;give(slug()+'.trailplan.json',JSON.stringify({trailplanner:1,version:'0.261107',trip:t}))};
+$('sharetrip').onclick=()=>{if(!S.track.length)return toast('Nothing to share yet');const t=tripData();t.f={start:S.f.start||'',buf:S.f.buf,otime:S.f.otime,notes:S.f.notes||''};delete t.id;give(slug()+'.trailplan.json',JSON.stringify({trailplanner:1,version:'0.261108',trip:t}))};
 
 const LIB={db:null,ls:false,
   open(){if(this.db)return Promise.resolve(this.db);return new Promise((ok,no)=>{try{const r=indexedDB.open('trailplanner',1);r.onupgradeneeded=()=>r.result.createObjectStore('trips',{keyPath:'id'});r.onsuccess=()=>{this.db=r.result;ok(this.db)};r.onerror=()=>no(r.error)}catch(e){no(e)}})},
@@ -768,7 +772,7 @@ $('trips').addEventListener('click',async e=>{const b=e.target.closest('button')
   if(b.id==='tsavecur'){await saveTrip();openTrips();return}
   const all=async()=>{try{return await LIB.all()}catch(err){return[]}};
   if(b.dataset.topen){const r=(await all()).find(x=>x.id===b.dataset.topen);if(!r)return;if(r.id!==S.id)stash();load({...r.data,id:r.id});save();$('trips').classList.remove('on');toast('Opened '+r.name)}
-  if(b.dataset.tshare){const r=(await all()).find(x=>x.id===b.dataset.tshare);if(!r)return;const t=JSON.parse(JSON.stringify(r.data));const f=t.f||{};t.f={start:f.start||'',buf:f.buf,otime:f.otime,notes:f.notes||''};delete t.id;give((r.name||'trip').replace(/[^\w-]+/g,'-').toLowerCase()+'.trailplan.json',JSON.stringify({trailplanner:1,version:'0.261107',trip:t}))}
+  if(b.dataset.tshare){const r=(await all()).find(x=>x.id===b.dataset.tshare);if(!r)return;const t=JSON.parse(JSON.stringify(r.data));const f=t.f||{};t.f={start:f.start||'',buf:f.buf,otime:f.otime,notes:f.notes||''};delete t.id;give((r.name||'trip').replace(/[^\w-]+/g,'-').toLowerCase()+'.trailplan.json',JSON.stringify({trailplanner:1,version:'0.261108',trip:t}))}
   if(b.dataset.tdel){if(b.dataset.armed!=='1'){b.dataset.armed='1';b.textContent='Tap again to delete';setTimeout(()=>{if(b.isConnected){b.dataset.armed='';b.textContent='Delete'}},3000);return}
     await LIB.del(b.dataset.tdel).catch(()=>{});if(b.dataset.tdel===S.id){delete S.id;save();head()}toast('Trip deleted');openTrips()}});
 $('tnew').onclick=()=>{stash();load({name:'',legs:[],camps:[],f:{},units:S.units});save();$('trips').classList.remove('on');toast('New trip started. Import a route to begin.')};

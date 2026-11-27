@@ -55,7 +55,7 @@ public class MainActivity extends Activity {
     private static final String HOME = "https://appassets.androidplatform.net/assets/index.html";
     private static final int PICK_FILE = 42;
     private static final int MAX_BYTES = 25 * 1024 * 1024;
-    private static final String UA = "TrailPlanner/0.261107 (Android; personal hiking trip planner)";
+    private static final String UA = "TrailPlanner/0.261108 (Android; personal hiking trip planner)";
     private static final Pattern TILE_PATH = Pattern.compile("^/tiles/(\\d{1,2})/(\\d{1,6})/(\\d{1,6})\\.png$");
     private static final long TILE_REFRESH_MS = 60L * 24 * 3600 * 1000; // re-check a cached tile after 60 days
     // OpenTopoMap is a volunteer-run server: never more than 2 downloads at once
@@ -336,13 +336,17 @@ public class MainActivity extends Activity {
     }
 
     private Fetched get(String start) throws IOException {
+        return get(start, "Mozilla/5.0 (Linux; Android) TrailPlanner/0.261108");
+    }
+
+    private Fetched get(String start, String agent) throws IOException {
         String current = start;
         for (int hop = 0; hop < 8; hop++) {
             HttpURLConnection c = (HttpURLConnection) new URL(current).openConnection();
             c.setInstanceFollowRedirects(false);
             c.setConnectTimeout(15000);
             c.setReadTimeout(30000);
-            c.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android) TrailPlanner/0.261107");
+            c.setRequestProperty("User-Agent", agent);
             c.setRequestProperty("Accept", "application/gpx+xml,application/xml,text/html,*/*");
             int code = c.getResponseCode();
             if (code == 301 || code == 302 || code == 303 || code == 307 || code == 308) {
@@ -485,8 +489,8 @@ public class MainActivity extends Activity {
             io.submit(() -> {
                 try {
                     String host = Uri.parse(url).getHost();
-                    if (!url.startsWith("https://") || host == null || !(host.equals("overpass-api.de") || host.equals("parks.canada.ca"))) throw new IOException("host not allowed");
-                    Fetched f = get(url);
+                    if (!url.startsWith("https://") || host == null || !(host.equals("overpass-api.de") || host.equals("overpass.kumi.systems") || host.equals("maps.mail.ru") || host.equals("parks.canada.ca"))) throw new IOException("host not allowed");
+                    Fetched f = get(url, UA);
                     String text = new String(f.body, StandardCharsets.UTF_8);
                     js("window.__nativeText&&window.__nativeText(" + JSONObject.quote(id) + "," + JSONObject.quote(text) + ")");
                 } catch (Exception e) {
