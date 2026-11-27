@@ -91,6 +91,10 @@ input[type=range]{border:0;padding:0;accent-color:var(--blaze);background:none}
 .pkbox{display:grid;gap:4px;padding:12px;border-radius:10px;background:var(--bg);border:1px solid var(--line)}
 .pkh{font-weight:700;margin-top:8px}.pk{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;padding:6px 0;border-top:1px solid var(--line);font-size:15px}
 .pk b{font-weight:400}.pk span{font-weight:700;white-space:nowrap;color:var(--blaze)}
+.cnrow{display:grid;grid-template-columns:minmax(0,1fr) 84px;gap:6px}.cres{min-height:36px;padding:6px 8px}
+.ppl{display:grid;gap:12px}.pcard{border:1px solid var(--line);border-radius:10px;padding:12px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 12px;background:var(--bg)}
+.pcard label{font-size:13px;font-weight:600;display:grid;gap:3px}.pcard .full{grid-column:1/-1}.pcard .phead{grid-column:1/-1;display:flex;justify-content:space-between;align-items:center;font-weight:700}
+@media(max-width:600px){.pcard{grid-template-columns:minmax(0,1fr)}}
 .toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--band);color:#fff;padding:12px 18px;border-radius:10px;font-weight:600;opacity:0;pointer-events:none;transition:opacity .2s;max-width:90vw}
 .toast.on{opacity:1}
 .seg{display:inline-flex;border:1px solid #2f6355;border-radius:8px;overflow:hidden}.seg button{border:0;border-radius:0}.seg button[aria-pressed=true]{background:var(--blaze);color:#1b0c02}
@@ -186,7 +190,9 @@ input[type=range]{border:0;padding:0;accent-color:var(--blaze);background:none}
       <output id="f-over" class="calc big"></output></div>
     <label>Emergency contact<input id="f-contact" placeholder="Name"></label>
     <label>Their phone<input id="f-cphone" type="tel"></label>
-    <label class="full">Party (names, phones, ages, medical notes)<textarea id="f-party" rows="3"></textarea></label>
+    <div class="full"><div style="font-size:14px;font-weight:600;margin-bottom:6px">Party</div><div class="ppl" id="party"></div>
+      <div class="btns" style="margin-top:8px"><button type="button" id="addp">Add person</button></div>
+      <p class="note" style="margin:4px 0 0">Everyone on the trip, with their own emergency contact. Shown on the emergency PDF; Share trip sends names only.</p></div>
     <label>Vehicle and where it's parked<input id="f-vehicle" placeholder="Grey Tacoma, plate ABC 123 · trailhead lot"></label>
     <label>Gear and comms<input id="f-gear" placeholder="inReach, 2-person tent (orange), stove"></label>
     <div class="full pkbox"><label>Park emergency numbers<select id="f-park"></select></label>
@@ -197,7 +203,8 @@ input[type=range]{border:0;padding:0;accent-color:var(--blaze);background:none}
     <label class="full">Bail-out routes and other notes<textarea id="f-notes" rows="3"></textarea></label>
   </form>
   <div class="btns" style="margin-top:18px">
-    <button class="pri" id="pdf">Export PDF</button>
+    <button class="pri" id="pdf">Emergency PDF</button>
+    <button id="pdftrip">Trip plan PDF</button>
     <button id="sharetrip">Share trip</button>
   </div>
   <p class="note" id="pdfnote"></p>
@@ -212,7 +219,8 @@ input[type=range]{border:0;padding:0;accent-color:var(--blaze);background:none}
   <h3 id="trh">My trips</h3>
   <div id="tripnote"></div>
   <div class="tlist" id="triplist"><p class="note">Loading…</p></div>
-  <div class="opts"><button id="tnew">Start a new trip</button><button id="tsample">Open the sample trip</button><button id="tclose">Close</button></div>
+  <div class="opts"><button id="tnew">Start a new trip</button><button id="tbackup">Back up all trips</button><button id="tsample">Open the sample trip</button><button id="tclose">Close</button></div>
+  <p class="note" style="margin:8px 0 0">A backup holds every saved trip and your pace profile in one file. Keep it in Drive or email it to yourself; open it with Import route to restore.</p>
 </div></div>
 <div class="sheet" id="choose" role="dialog" aria-modal="true" aria-labelledby="chh"><div>
   <h3 id="chh">Which day is this?</h3><p class="note" id="chtxt" style="margin:6px 0 0"></p>
@@ -223,7 +231,7 @@ input[type=range]{border:0;padding:0;accent-color:var(--blaze);background:none}
   <div class="wpl" id="wplist"></div>
   <div class="opts"><button class="pri" id="wpok">Use ticked as campsites</button><button id="wpnone">None are campsites</button></div>
 </div></div>
-<footer class="band" style="padding-block:18px;color:var(--mut);font-size:13px"><div class="wrap">Trail Planner · beta v0.261112 · Times and distances are estimates. Always carry a map and tell someone your plan.</div></footer>
+<footer class="band" style="padding-block:18px;color:var(--mut);font-size:13px"><div class="wrap">Trail Planner · beta v0.261113 · Times and distances are estimates. Always carry a map and tell someone your plan.</div></footer>
 <div class="toast" id="toast" role="status"></div>
 
 <script src="jspdf.umd.min.js" onerror="this.remove()"></script>
@@ -233,7 +241,7 @@ input[type=range]{border:0;padding:0;accent-color:var(--blaze);background:none}
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const COLORS=['#f26b1d','#2a7fb8','#8a4fb8','#2e9b57','#d1345b','#b58900','#0f8a8a','#6d6d6d','#c2569b','#5c7a1f','#1aa3c9','#8c5a2b','#4b3fa8','#d48a00'];
-const FIELDS=['start','buf','otime','park','contact','cphone','party','vehicle','gear','notes'];
+const FIELDS=['start','buf','otime','park','contact','cphone','vehicle','gear','notes'];
 const FDEF={buf:'1',otime:'12:00',park:'auto'};
 let S={name:'',trackName:'',units:'km',track:[],camps:[],legs:[],pois:[],f:{},pace:null};let pending=null,wpPend=null,B=new Set();
 let D=[],cur=null,dl=null;
@@ -254,7 +262,7 @@ const legLen=l=>{let d=0;for(let i=1;i<l.track.length;i++)d+=hav(l.track[i-1],l.
 function rebuild(){
   const manual=S.camps.filter(c=>!c.leg);S.track=S.legs.flatMap(l=>l.track);B=new Set();let n=0;const ends=[];
   S.legs.forEach((l,i)=>{if(i)B.add(n);n+=l.track.length;ends.push(n-1)});prep();
-  const lc=S.legs.slice(0,-1).map((l,i)=>{const p=S.track[ends[i]];return{id:'L'+l.id,leg:true,li:i,idx:ends[i],lat:p.lat,lon:p.lon,name:l.camp||'Camp '+(i+1)}});
+  const lc=S.legs.slice(0,-1).map((l,i)=>{const p=S.track[ends[i]];return{id:'L'+l.id,leg:true,li:i,idx:ends[i],lat:p.lat,lon:p.lon,name:l.camp||'Camp '+(i+1),res:l.campRes||''}});
   const off={};let m=0;S.legs.forEach(l=>{off[l.id]=m;m+=l.track.length});
   const keep=manual.filter(c=>c.legId==null||off[c.legId]!=null);
   keep.forEach(c=>{if(c.legId!=null){const L=S.legs.find(l=>l.id===c.legId);c.idx=off[c.legId]+Math.min(c.k,L.track.length-1)}
@@ -416,7 +424,17 @@ function drawPark(){const sel=$('f-park');if(!sel)return;const v=S.f.park||'auto
   else $('pkstat').textContent='Chosen by you.';
   const bl=parkBlocks();$('pklines').innerHTML=bl.length?bl.map(b=>`<div class="pkh">${esc(b.title)}</div>`+b.lines.map(([l,n])=>`<div class="pk"><b>${esc(l)}</b><span>${esc(n)}</span></div>`).join('')+(b.src?`<p class="note" style="margin:2px 0 0">${esc(b.src)}</p>`:'')).join(''):'<div class="pk"><b>Emergency</b><span>911</span></div>';
   $('pkrefresh').hidden=!NB||!S.track.length}
-function drawDates(){drawPark();const t=tripDates(),fmt=d=>d.toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric',year:'numeric'});
+function ageOn(dob){if(!dob)return'';const b=new Date(dob+'T12:00'),r=S.f.start?new Date(S.f.start+'T12:00'):new Date();if(isNaN(b))return'';let a=r.getFullYear()-b.getFullYear();if(r.getMonth()<b.getMonth()||(r.getMonth()===b.getMonth()&&r.getDate()<b.getDate()))a--;return a>=0&&a<120?a:''}
+function migrateParty(){if(!Array.isArray(S.party)){S.party=[];const old=(S.f.party||'').split(/\n+/).map(x=>x.trim()).filter(Boolean);old.forEach(l=>{const m=l.match(/\+?\d[\d\s().-]{6,}\d/);const ph=m?m[0].trim():'';const n=l.replace(ph,'').replace(/[\s,;:·-]+$/,'').trim();S.party.push({id:newId(),n:n||l,ph})});}}
+function drawParty(){migrateParty();const el=$('party');if(!el)return;
+  if(!S.party.length){el.innerHTML='<p class="note" style="margin:0">No one added yet.</p>';return}
+  const F=(p,k,lab,type,ph,full)=>`<label${full?' class="full"':''}>${lab}<input data-pid="${esc(p.id)}" data-k="${k}" type="${type||'text'}" value="${esc(p[k]||'')}" placeholder="${ph||''}"></label>`;
+  el.innerHTML=S.party.map((p,i)=>{const a=ageOn(p.dob);return`<div class="pcard"><div class="phead"><span>${esc(p.n||'Person '+(i+1))}${a!==''?' · age '+a:''}</span><button type="button" class="x" data-prm="${esc(p.id)}" aria-label="Remove ${esc(p.n||'person')}">Remove</button></div>`+
+    F(p,'n','Name','text','Full name')+F(p,'ph','Phone','tel')+F(p,'dob','Date of birth','date')+F(p,'med','Medical notes','text','Allergies, conditions, medication')+F(p,'ecn','Their emergency contact','text','Name')+F(p,'ecp','Contact phone','tel')+'</div>'}).join('')}
+$('addp').onclick=()=>{migrateParty();S.party.push({id:newId(),n:''});save();drawParty();const ins=$('party').querySelectorAll('input[data-k="n"]');ins[ins.length-1]?.focus()};
+$('party').addEventListener('input',e=>{const t=e.target;if(!t.dataset.pid)return;const p=S.party.find(p=>p.id===t.dataset.pid);if(!p)return;p[t.dataset.k]=t.value;save();if(t.dataset.k==='dob'||t.dataset.k==='n'){const h=t.closest('.pcard').querySelector('.phead span');const a=ageOn(p.dob);h.textContent=(p.n||'Person')+(a!==''?' · age '+a:'')}});
+$('party').addEventListener('click',e=>{const id=e.target.dataset.prm;if(!id)return;const b=e.target;if(b.dataset.armed!=='1'){b.dataset.armed='1';b.textContent='Tap again to remove';setTimeout(()=>{if(b.isConnected){b.dataset.armed='';b.textContent='Remove'}},3000);return}S.party=S.party.filter(p=>p.id!==id);save();drawParty()});
+function drawDates(){drawPark();drawParty();const t=tripDates(),fmt=d=>d.toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric',year:'numeric'});
   $('f-end').textContent=t?`${fmt(t.end)} · ${t.n} day${t.n>1?'s':''}, ${t.n-1} night${t.n===2?'':'s'}`:(S.f.start?'Load a route first':'Set a start date');
   $('f-over').classList.toggle('off',!t);$('f-over').textContent=t?t.ov.toLocaleString(undefined,{weekday:'long',month:'long',day:'numeric',hour:'numeric',minute:'2-digit'}):'Worked out from your start date and nights'}
 const dayDate=i=>{if(!S.f.start)return'';const d=new Date(S.f.start+'T12:00');d.setDate(d.getDate()+i);return d.toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'})};
@@ -545,11 +563,11 @@ function drawSide(){
   if(!t.length){$('stats').innerHTML='';$('camps').innerHTML='<p class="note">Load a route to start adding nights.</p>';return}
   const a=seg(0,t.length-1),dd=days();
   $('stats').innerHTML=[[fd(a.dist),'distance'],[dd.length+(dd.length>1?' days':' day'),(S.camps.length)+(S.camps.length===1?' night':' nights')],['+'+fe(a.up),'gain'],['−'+fe(a.dn),'loss']].map(([b,s])=>`<div class="stat"><b>${esc(b)}</b><small>${s}</small></div>`).join('');
-  $('camps').innerHTML=S.camps.length?S.camps.map((c,i)=>{const off=hav(c,t[c.idx]);return`<div class="camp"><div class="tri" style="background:${COLORS[i%COLORS.length]}">${i+1}</div><div><input data-id="${c.id}" class="cn" value="${esc(c.name)}" aria-label="Camp ${i+1} name"><div class="co">${ll(c.lat,c.lon)} · ${fd(D[c.idx])} in${off>30?' · '+fe(off)+' off trail':''}${t[c.idx].ele!=null?' · '+fe(t[c.idx].ele):''}</div></div>${c.leg?'<span class="note">End of Day '+(c.li+1)+'</span>':`<button class="x" data-del="${c.id}" aria-label="Remove ${esc(c.name)}">Remove</button>`}</div>`}).join(''):'<p class="note">No nights yet. Tap the map or profile, enter coordinates, or split evenly.</p>';
+  $('camps').innerHTML=S.camps.length?S.camps.map((c,i)=>{const off=hav(c,t[c.idx]);return`<div class="camp"><div class="tri" style="background:${COLORS[i%COLORS.length]}">${i+1}</div><div><div class="cnrow"><input data-id="${c.id}" class="cn" value="${esc(c.name)}" aria-label="Camp ${i+1} name"><input data-id="${c.id}" class="cres" value="${esc(c.res||'')}" placeholder="Site #" aria-label="Camp ${i+1} site or reservation number"></div><div class="co">${ll(c.lat,c.lon)} · ${fd(D[c.idx])} in${off>30?' · '+fe(off)+' off trail':''}${t[c.idx].ele!=null?' · '+fe(t[c.idx].ele):''}</div></div>${c.leg?'<span class="note">End of Day '+(c.li+1)+'</span>':`<button class="x" data-del="${c.id}" aria-label="Remove ${esc(c.name)}">Remove</button>`}</div>`}).join(''):'<p class="note">No nights yet. Tap the map or profile, enter coordinates, or split evenly.</p>';
   const multi=S.legs.length>1;$('splitrow').style.display=multi?'none':'';$('splitnote').textContent=multi?'Your nights are set by where each day route ends. You can still add extra camps.':'Split evenly places camps so each day has similar effort (distance plus climbing).';
   const sel=$('ndays'),n=+sel.value||dd.length;sel.innerHTML=Array.from({length:14},(_,i)=>`<option value="${i+1}"${i+1===n?' selected':''}>${i+1} day${i?'s':''}</option>`).join('');
 }
-$('camps').addEventListener('input',e=>{if(e.target.classList.contains('cn')){const c=S.camps.find(c=>String(c.id)===e.target.dataset.id);if(c){c.name=e.target.value;if(c.leg&&S.legs[c.li])S.legs[c.li].camp=c.name;save();drawDays()}}});
+$('camps').addEventListener('input',e=>{if(e.target.classList.contains('cres')){const c=S.camps.find(c=>String(c.id)===e.target.dataset.id);if(c){c.res=e.target.value.trim();if(c.leg&&S.legs[c.li])S.legs[c.li].campRes=c.res;save();drawDays()}return}if(e.target.classList.contains('cn')){const c=S.camps.find(c=>String(c.id)===e.target.dataset.id);if(c){c.name=e.target.value;if(c.leg&&S.legs[c.li])S.legs[c.li].camp=c.name;save();drawDays()}}});
 $('camps').addEventListener('click',e=>{const id=e.target.dataset.del;if(id){S.camps=S.camps.filter(c=>String(c.id)!==id);save();all()}});
 $('gpsform').onsubmit=e=>{e.preventDefault();if(!S.track.length)return toast('Load a route first');
   const m=$('gpsin').value.match(/(-?\d+(?:\.\d+)?)[,\s]+(-?\d+(?:\.\d+)?)/);if(!m)return toast('Use the form: lat, lon');
@@ -567,7 +585,7 @@ function mini(d,i){const es=S.track.slice(d.from.idx,d.to.idx+1).map(p=>p.ele??0
 $('days').addEventListener('change',e=>{const i=e.target.dataset.surf;if(i==null)return;S.surf=S.surf||{};S.surf[i]=e.target.value;save();drawDays();drawSide()});
 function drawDays(){
   if(!S.track.length){$('days').innerHTML='<p class="note">Each day gets its own card with distance, climbing and a profile.</p>';return}
-  $('days').innerHTML=days().map((d,i)=>`<article class="day" style="--c:${COLORS[i%COLORS.length]}"><h3>Day ${i+1}${dayDate(i)?' · '+esc(dayDate(i)):''}</h3><div class="route">${esc(d.from.name)} → ${esc(d.to.name)}</div><label class="dsurf">Trail<select data-surf="${i}" aria-label="Day ${i+1} trail surface">${surfOpts(d.surf)}</select></label><dl><div><dt>Distance</dt><dd>${fd(d.dist)}</dd></div><div><dt>Trail day, with breaks</dt><dd>${fh(withBrk(d.hrs))}</dd></div><div><dt>Gain</dt><dd>+${fe(d.up)}</dd></div><div><dt>Loss</dt><dd>−${fe(d.dn)}</dd></div><div><dt>Moving time</dt><dd>${fh(d.hrs)}</dd></div></dl>${mini(d,i)}<div class="note">Likely ${fh(withBrk(d.hrs)*.85)} to ${fh(withBrk(d.hrs)*1.15)} · High ${d.hi>-1e9?fe(d.hi):'–'} · Low ${d.lo<1e9?fe(d.lo):'–'}${d.to.lat!=null?' · Camp '+ll(d.to.lat,d.to.lon):''}</div></article>`).join('');
+  $('days').innerHTML=days().map((d,i)=>`<article class="day" style="--c:${COLORS[i%COLORS.length]}"><h3>Day ${i+1}${dayDate(i)?' · '+esc(dayDate(i)):''}</h3><div class="route">${esc(d.from.name)} → ${esc(d.to.name)}${d.to.res?' · site '+esc(d.to.res):''}</div><label class="dsurf">Trail<select data-surf="${i}" aria-label="Day ${i+1} trail surface">${surfOpts(d.surf)}</select></label><dl><div><dt>Distance</dt><dd>${fd(d.dist)}</dd></div><div><dt>Trail day, with breaks</dt><dd>${fh(withBrk(d.hrs))}</dd></div><div><dt>Gain</dt><dd>+${fe(d.up)}</dd></div><div><dt>Loss</dt><dd>−${fe(d.dn)}</dd></div><div><dt>Moving time</dt><dd>${fh(d.hrs)}</dd></div></dl>${mini(d,i)}<div class="note">Likely ${fh(withBrk(d.hrs)*.85)} to ${fh(withBrk(d.hrs)*1.15)} · High ${d.hi>-1e9?fe(d.hi):'–'} · Low ${d.lo<1e9?fe(d.lo):'–'}${d.to.lat!=null?' · Camp '+ll(d.to.lat,d.to.lon):''}</div></article>`).join('');
 }
 function head(){if(document.activeElement!==$('tname'))$('tname').value=S.name||'';$('tsub').textContent=S.track.length?(S.trackName||'Route')+' · '+(S.id?'saved in My trips, changes save automatically':'not saved yet'):'Start by importing a route';$('savetrip').textContent=S.id?'Saved':'Save';$('savetrip').classList.toggle('pri',!S.id&&!!S.track.length)}
 function drawPace(){curve();$('phl').value=String(S.pace.hl??.5);const f=S.pace.factor||100;$('pf').value=f;$('pfo').textContent=f+'%';$('pb').value=S.pace.brk;$('pbo').textContent=S.pace.brk+' min';
@@ -615,11 +633,23 @@ function save(){try{localStorage.setItem('trailplan',JSON.stringify(tripData()))
 function load(o){S={name:'',trackName:'',units:'km',track:[],camps:[],legs:[],pois:[],f:{},...o};S.pois=S.pois||[];S.pace=PACE||JSON.parse(JSON.stringify(MY_PACE));delete o.pace;if(S.pace.hl==null)S.pace.hl=.5;CV=null;S.f=S.f||{};if(!S.legs.length&&S.track.length)S.legs=[{id:1,name:S.trackName||'Route',track:S.track}];rebuild();FIELDS.forEach(k=>$('f-'+k).value=S.f[k]||FDEF[k]||'');setUnits(S.units,true);cur=null;$('cursor').classList.remove('on');all()}
 function parseGPX(txt){const x=new DOMParser().parseFromString(txt,'application/xml');if(x.querySelector('parsererror'))throw Error('bad');
   let pts=[...x.getElementsByTagName('trkpt')];if(!pts.length)pts=[...x.getElementsByTagName('rtept')];
+  const ptOf=p=>{const e=p.getElementsByTagName('ele')[0],tm=p.getElementsByTagName('time')[0];const t=tm?Date.parse(tm.textContent)/1000:NaN;return{lat:+p.getAttribute('lat'),lon:+p.getAttribute('lon'),ele:e?+e.textContent:null,t:isFinite(t)?t:null}};
+  const kid=(el,n)=>{const c=[...el.children].find(c=>c.localName===n);return c?c.textContent.trim():''};
+  let groups=[...x.getElementsByTagName('trk')];let tag='trkpt';if(!groups.length){groups=[...x.getElementsByTagName('rte')];tag='rtept'}
+  const segs=groups.map((g,i)=>({nm:kid(g,'name')||'Track '+(i+1),tr:[...g.getElementsByTagName(tag)].map(ptOf).filter(p=>isFinite(p.lat)&&isFinite(p.lon))})).filter(g=>g.tr.length>1);
   const tr=pts.map(p=>{const e=p.getElementsByTagName('ele')[0],tm=p.getElementsByTagName('time')[0];const t=tm?Date.parse(tm.textContent)/1000:NaN;return{lat:+p.getAttribute('lat'),lon:+p.getAttribute('lon'),ele:e?+e.textContent:null,t:isFinite(t)?t:null}}).filter(p=>isFinite(p.lat)&&isFinite(p.lon));
   const tx=(w,t)=>((w.getElementsByTagName(t)[0]||{}).textContent||'').trim();
   const wpts=[...x.getElementsByTagName('wpt')].filter(w=>!(/^(begin|end|start|finish)$/i.test(tx(w,'type'))||/auto-generated/i.test(tx(w,'desc')))).map(w=>({lat:+w.getAttribute('lat'),lon:+w.getAttribute('lon'),name:tx(w,'name')||tx(w,'desc')||'Waypoint',sym:tx(w,'sym'),type:tx(w,'type')})).filter(w=>isFinite(w.lat)&&isFinite(w.lon));
   pts.forEach(p=>{const n=[...p.children].find(c=>c.localName==='name');if(n&&/camp|site|bivy|hut|shelter/i.test(n.textContent)&&!wpts.some(w=>w.name===n.textContent.trim()))wpts.push({lat:+p.getAttribute('lat'),lon:+p.getAttribute('lon'),name:n.textContent.trim()})});
-  const nm=((x.querySelector('trk > name')||x.querySelector('rte > name')||x.querySelector('metadata > name')||{}).textContent||'').trim();return{tr,wpts,nm}}
+  const nm=((x.querySelector('metadata > name')||x.querySelector('trk > name')||x.querySelector('rte > name')||{}).textContent||'').trim()||(segs.length===1?segs[0].nm:'');return{tr,wpts,nm,segs}}
+function parseKML(txt){const x=new DOMParser().parseFromString(txt,'application/xml');if(x.querySelector('parsererror'))throw Error('bad');
+  const all=n=>[...x.getElementsByTagNameNS('*',n)],nameOf=el=>{let p=el;while(p&&p.localName!=='Placemark')p=p.parentNode;const n=p&&[...p.children].find(c=>c.localName==='name');return n?n.textContent.trim():''};
+  const num=a=>a.map(Number);const segs=[];
+  all('LineString').forEach(ls=>{const c=[...ls.children].find(c=>c.localName==='coordinates');if(!c)return;const tr=c.textContent.trim().split(/\s+/).map(q=>num(q.split(','))).filter(q=>isFinite(q[0])&&isFinite(q[1])).map(q=>({lon:q[0],lat:q[1],ele:q.length>2&&isFinite(q[2])?q[2]:null}));if(tr.length>1)segs.push({nm:nameOf(ls)||'Track '+(segs.length+1),tr})});
+  all('Track').forEach(tk=>{const cs=[...tk.children].filter(c=>c.localName==='coord'),ws=[...tk.children].filter(c=>c.localName==='when');const tr=cs.map((c,i)=>{const q=num(c.textContent.trim().split(/\s+/));const t=ws[i]?Date.parse(ws[i].textContent)/1000:NaN;return{lon:q[0],lat:q[1],ele:isFinite(q[2])?q[2]:null,t:isFinite(t)?t:null}}).filter(q=>isFinite(q.lat)&&isFinite(q.lon));if(tr.length>1)segs.push({nm:nameOf(tk)||'Track '+(segs.length+1),tr})});
+  const wpts=all('Point').map(pt=>{const c=[...pt.children].find(c=>c.localName==='coordinates');if(!c)return null;const q=num(c.textContent.trim().split(','));return isFinite(q[0])&&isFinite(q[1])?{lon:q[0],lat:q[1],name:nameOf(pt)||'Waypoint'}:null}).filter(Boolean);
+  const dn=[...all('Document'),...all('Folder')].map(d=>[...d.children].find(c=>c.localName==='name')).find(Boolean);
+  return{tr:segs.flatMap(g=>g.tr),wpts,nm:(dn?dn.textContent.trim():'')||(segs.length===1?segs[0].nm:''),segs}}
 function parseFIT(buf){const v=new DataView(buf),hs=v.getUint8(0),end=Math.min(buf.byteLength,hs+v.getUint32(4,true));let o=hs;const defs={},tr=[],wp=[];let nm='',lastT=null;
   const rd=(sz,le,off,base)=>{const t=base&31;if(sz===1)return t===1?v.getInt8(off):v.getUint8(off);if(sz===2)return t===3?v.getInt16(off,le):v.getUint16(off,le);if(sz===4)return t===5?v.getInt32(off,le):v.getUint32(off,le);return null};
   while(o<end){const h=v.getUint8(o++);
@@ -640,47 +670,75 @@ function parseFIT(buf){const v=new DataView(buf),hs=v.getUint8(0),end=Math.min(b
     if(d.gm===31&&r[5]){let t='';for(let i=0;i<r[5].s;i++){const c=v.getUint8(r[5].o+i);if(!c)break;t+=String.fromCharCode(c)}nm=t}
     return o}
   return{tr,wpts:wp,nm}}
-function parseGeo(txt){const g=JSON.parse(txt);const out=[];const walk=o=>{if(!o)return;if(o.type==='FeatureCollection')o.features.forEach(walk);else if(o.type==='Feature')walk(o.geometry);else if(o.type==='LineString')out.push(...o.coordinates);else if(o.type==='MultiLineString')o.coordinates.forEach(c=>out.push(...c))};
+function parseGeo(txt){const g=JSON.parse(txt);const out=[],segs=[];const P=c=>({lon:c[0],lat:c[1],ele:c[2]??null});let cur='';const walk=o=>{if(!o)return;if(o.type==='FeatureCollection')o.features.forEach(walk);else if(o.type==='Feature'){cur=String((o.properties||{}).name||(o.properties||{}).title||'');walk(o.geometry)}else if(o.type==='LineString'){out.push(...o.coordinates);if(o.coordinates.length>1)segs.push({nm:cur||'Track '+(segs.length+1),tr:o.coordinates.map(P)})}else if(o.type==='MultiLineString')o.coordinates.forEach(c=>{out.push(...c);if(c.length>1)segs.push({nm:cur||'Track '+(segs.length+1),tr:c.map(P)})})};
   const wp=[];(g.features||[]).forEach(f=>{if(f.geometry&&f.geometry.type==='Point'){const c=f.geometry.coordinates;wp.push({lon:c[0],lat:c[1],name:String((f.properties||{}).name||'Waypoint')})}});walk(g);
-  return{tr:out.map(c=>({lon:c[0],lat:c[1],ele:c[2]??null})),wpts:wp,nm:g.name}}
-async function readTrack(f){const buf=await f.arrayBuffer(),u=new Uint8Array(buf);if(u.length>12&&String.fromCharCode(u[8],u[9],u[10],u[11])==='.FIT')return parseFIT(buf);const txt=new TextDecoder().decode(u).replace(/^\uFEFF/,'');return/^\s*[{[]/.test(txt)?parseGeo(txt):parseGPX(txt)}
+  return{tr:out.map(P),wpts:wp,nm:g.name,segs}}
+async function readTrack(f){const buf=await f.arrayBuffer(),u=new Uint8Array(buf);if(u.length>12&&String.fromCharCode(u[8],u[9],u[10],u[11])==='.FIT')return parseFIT(buf);const txt=new TextDecoder().decode(u).replace(/^\uFEFF/,'');return/^\s*[{[]/.test(txt)?parseGeo(txt):/<kml[\s>]/i.test(txt.slice(0,2000))?parseKML(txt):parseGPX(txt)}
 $('gpx').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(f)importFile(f)};
-async function importFile(f){try{if(/\.json$/i.test(f.name)||f.size<30e6){const head=await f.slice(0,1).text();if(head==='{'){let o=null;try{o=JSON.parse(await f.text())}catch(e){}if(o&&(o.trailplanner||(Array.isArray(o.camps)&&(Array.isArray(o.legs)||Array.isArray(o.track)))))return importTrip(o.trip||o)}}
-  const r=await readTrack(f);r.tr.forEach(p=>delete p.t);
+async function importFile(f){try{if(/\.json$/i.test(f.name)||f.size<30e6){const head=await f.slice(0,1).text();if(head==='{'){let o=null;try{o=JSON.parse(await f.text())}catch(e){}if(o&&o.trailplannerBackup&&Array.isArray(o.trips))return askRestore(o);if(o&&(o.trailplanner||(Array.isArray(o.camps)&&(Array.isArray(o.legs)||Array.isArray(o.track)))))return importTrip(o.trip||o)}}
+  const r=await readTrack(f);r.tr.forEach(p=>delete p.t);(r.segs||[]).forEach(g=>g.tr.forEach(p=>delete p.t));
   if(r.tr.length<2)throw Error('none');
   pending={...r,nm:r.nm||f.name.replace(/\.\w+$/,'')};
-  if(!S.legs.length)place('new');else openChoose()}
+  if(!S.legs.length&&!(r.segs&&r.segs.length>1))place('new');else openChoose()}
   catch(err){toast('Could not read a track from that file')}}
-function openChoose(){const p=pending,n=S.legs.length;let d=0;for(let i=1;i<p.tr.length;i++)d+=hav(p.tr[i-1],p.tr[i]);
+function openChoose(){$('chh').textContent='Which day is this?';const p=pending,n=S.legs.length;let d=0;for(let i=1;i<p.tr.length;i++)d+=hav(p.tr[i-1],p.tr[i]);
   $('chtxt').textContent=p.nm+' · '+fd(d)+(p.tr.some(q=>q.ele!=null)?'':' · no elevation in file');
-  $('chopts').innerHTML=`<button class="pri" data-pl="add">Add as Day ${n+1}</button>`+S.legs.map((l,i)=>`<button data-pl="${i}">Replace Day ${i+1} · ${esc(l.name)}</button>`).join('')+`<button data-pl="new">Start a new trip with this route</button><button data-pl="oab">New out-and-back trip: in, camp at the far end, back the same way</button><button data-pl="cancel">Cancel</button>`;
+  const sg=p.segs&&p.segs.length>1?p.segs.length:0;
+  $('chopts').innerHTML=(sg?`<button class="pri" data-pl="segnew">New trip: the ${sg} tracks in this file as Days 1 to ${sg}</button>`+(n?`<button data-pl="segadd">Add the ${sg} tracks as Days ${n+1} to ${n+sg}</button>`:'')+`<button data-pl="new">New trip: join the ${sg} tracks into one route</button>`:'')+(n||!sg?`<button class="${sg?'':'pri'}" data-pl="add">Add as Day ${n+1}${sg?' (all tracks joined)':''}</button>`:'')+S.legs.map((l,i)=>`<button data-pl="${i}">Replace Day ${i+1} · ${esc(l.name)}</button>`).join('')+(sg?'':`<button data-pl="new">Start a new trip with this route</button>`)+`<button data-pl="oab">New out-and-back trip: in, camp at the far end, back the same way</button><button data-pl="cancel">Cancel</button>`;
   $('choose').classList.add('on');$('chopts').querySelector('button').focus()}
 const closeChoose=()=>{$('choose').classList.remove('on');pending=null};
-$('chopts').addEventListener('click',e=>{const v=e.target.closest('button')?.dataset.pl;if(v==null)return;if(v!=='cancel')place(v);closeChoose()});
+$('chopts').addEventListener('click',e=>{const v=e.target.closest('button')?.dataset.pl;if(v==null)return;if(v==='bk'||v==='bkp'){const o=pendingBk;pendingBk=null;$('choose').classList.remove('on');doRestore(o,v==='bkp');return}pendingBk=null;if(v!=='cancel')place(v);closeChoose()});
+let pendingBk=null;
+async function backupAll(){let list=[];try{list=await LIB.all()}catch(e){}
+  if(!S.id&&S.track.length&&!/^Sample route/.test(S.legs[0]?.name||''))list.push({...tripRec(),id:newId(),name:S.name||'Unsaved trip'});
+  if(!list.length)return toast('No saved trips to back up yet');
+  const d=new Date().toISOString().slice(0,10);
+  give('trail-planner-backup-'+d+'.json',JSON.stringify({trailplannerBackup:1,version:APPV,made:new Date().toISOString(),pace:S.pace,trips:list}));
+  try{localStorage.setItem('trailbackup',String(Date.now()))}catch(e){}}
+function askRestore(o){pendingBk=o;const n=o.trips.length,pr=o.pace&&Array.isArray(o.pace.recs)?o.pace.recs.length:0;
+  $('chh').textContent='Restore a backup?';$('chtxt').textContent=`${n} trip${n===1?'':'s'} from ${o.made?new Date(o.made).toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'}):'a backup'}. Trips you already have are kept unless the backup copy is newer.`;
+  $('chopts').innerHTML=`<button class="pri" data-pl="bk">Restore ${n} trip${n===1?'':'s'}</button>`+(pr?`<button data-pl="bkp">Restore trips and the pace profile (${pr} recorded hikes)</button>`:'')+`<button data-pl="cancel">Cancel</button>`;
+  $('choose').classList.add('on')}
+async function doRestore(o,withPace){let have=[];try{have=await LIB.all()}catch(e){}const byId=new Map(have.map(r=>[r.id,r]));let add=0,upd=0,kept=0;
+  for(const r of o.trips){if(!r||!r.id||!r.data)continue;const cur=byId.get(r.id);if(!cur){await LIB.put(r).catch(()=>{});add++}else if((r.updated||0)>(cur.updated||0)){await LIB.put(r).catch(()=>{});upd++;if(r.id===S.id){load({...r.data,id:r.id});save()}}else kept++}
+  if(withPace&&o.pace&&Array.isArray(o.pace.recs)){S.pace=o.pace;PACE=o.pace;CV=null;save();all()}
+  $('chh').textContent='Which day is this?';
+  toast(`Restored: ${add} added${upd?', '+upd+' updated':''}${kept?', '+kept+' already up to date':''}${withPace?', pace profile restored':''}`);openTrips()}
 $('choose').addEventListener('click',e=>{if(e.target.id==='choose')closeChoose()});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('choose').classList.contains('on'))closeChoose()});
-function place(v){const p=pending;if(!p)return;const leg={id:Date.now(),name:p.nm,track:p.tr};let msg;
+function place(v){const p=pending;if(!p)return;
+  if(v==='segnew'||v==='segadd'){const base=Date.now(),legs=p.segs.map((g,i)=>({id:base+i,name:g.nm,track:g.tr}));
+    if(v==='segnew'){stash();delete S.id;S.surf={};S.legs=legs;S.camps=[];S.pois=[];S.th={};S.name=p.nm||legs[0].name}else S.legs.push(...legs);
+    rebuild();cur=null;$('cursor').classList.remove('on');save();all();toast(legs.length+' tracks added as days'+(p.tr.some(q=>q.ele!=null)?'':' (no elevation in file)'));
+    if(p.wpts.length)openWps(legs,p.wpts);return}
+  const leg={id:Date.now(),name:p.nm,track:p.tr};let msg;
   if(v==='new'){stash();delete S.id;S.surf={};S.legs=[leg];S.camps=[];S.pois=[];S.th={};S.name=p.nm;msg='Route loaded as Day 1'}
   else if(v==='add'){S.legs.push(leg);msg='Added as Day '+S.legs.length}
   else if(v==='oab'){stash();delete S.id;S.surf={};S.legs=[leg];S.camps=[];S.pois=[];S.th={};S.name=p.nm;rebuild();outAndBack();msg='Out-and-back trip: 2 days, 1 night'}
   else{const i=+v;leg.camp=S.legs[i].camp;S.legs[i]=leg;msg='Day '+(i+1)+' replaced'}
   rebuild();cur=null;$('cursor').classList.remove('on');save();all();toast(msg+(p.tr.some(q=>q.ele!=null)?'':' (no elevation in file)'));
-  if(p.wpts.length)openWps(leg,p.wpts)}
+  if(p.wpts.length)openWps([leg],p.wpts)}
+const SITECODE=/\b([A-Z][a-z]\d{1,3}[a-z]?)\b/;
 const CAMPRE=/camp|\bsite\b|\bcg\b|bivy|bivouac|tent pad|\bhut\b|shelter|night|sleep/i;
-function openWps(leg,wpts){const off=legOff(leg.id),T=leg.track;let start=0;
-  const list=wpts.map(w=>{let g=0,gd=1e18,m=start,md=1e18;T.forEach((p,i)=>{const d=hav(p,w);if(d<gd){gd=d;g=i}if(i>=start&&d<md){md=d;m=i}});
-    const k=md<=gd+200?m:g;if(k===m)start=m;const isCamp=CAMPRE.test(w.name+' '+(w.sym||'')+' '+(w.type||''));return{...w,k,off:Math.min(md,gd),isCamp}});
-  wpPend={leg,list};
-  $('wplist').innerHTML=list.map((w,i)=>`<label><input type="checkbox" data-i="${i}"${w.isCamp?' checked':''}><span><b>${esc(w.name)}</b><small>${fd(D[off+w.k]-D[off])} into Day ${S.legs.indexOf(leg)+1}${w.off>100?' · '+fd(w.off)+' off route':''} · ${ll(w.lat,w.lon)}</small></span></label>`).join('');
+const AUTOWP=/^(waypoint|wpt|way ?point|point|pt|rtept|route ?point|via(point)?|turn|marker|pin)?[\s#._-]*\d*$/i;
+function openWps(legs,wpts){const starts=new Map(legs.map(l=>[l.id,0]));let hidden=0;
+  const list=wpts.filter(w=>{if(AUTOWP.test((w.name||'').trim())&&!CAMPRE.test((w.sym||'')+' '+(w.type||''))){hidden++;return false}return true}).map(w=>{
+    let best=legs[0],bd=1e18;for(const l of legs){for(let i=0;i<l.track.length;i+=Math.max(1,Math.floor(l.track.length/400))){const d=hav(l.track[i],w);if(d<bd){bd=d;best=l}}}
+    const T=best.track,start=starts.get(best.id);let g=0,gd=1e18,m=start,md=1e18;T.forEach((p,i)=>{const d=hav(p,w);if(d<gd){gd=d;g=i}if(i>=start&&d<md){md=d;m=i}});
+    const k=md<=gd+200?m:g;if(k===m)starts.set(best.id,m);const isCamp=CAMPRE.test(w.name+' '+(w.sym||'')+' '+(w.type||''));return{...w,leg:best,k,off:Math.min(md,gd),isCamp}});
+  if(!list.length){if(hidden)toast(hidden+' unnamed route points skipped');return}
+  wpPend={list};
+  $('wplist').innerHTML=list.map((w,i)=>{const off=legOff(w.leg.id);return`<label><input type="checkbox" data-i="${i}"${w.isCamp?' checked':''}><span><b>${esc(w.name)}</b><small>${fd(D[off+w.k]-D[off])} into Day ${S.legs.indexOf(w.leg)+1}${w.off>100?' · '+fd(w.off)+' off route':''} · ${ll(w.lat,w.lon)}</small></span></label>`}).join('')+(hidden?`<p class="note" style="margin:8px 0 0">${hidden} unnamed route point${hidden>1?'s':''} skipped (route shaping points from apps like Gaia GPS).</p>`:'');
   $('wps').classList.add('on');$('wpok').focus()}
-function applyWps(use){const{leg,list}=wpPend;wpPend=null;$('wps').classList.remove('on');if(!S.legs.includes(leg))return;
-  const li=S.legs.indexOf(leg),last=S.legs.length-1,T=leg.track,checked=new Set([...$('wplist').querySelectorAll('input:checked')].map(x=>+x.dataset.i));let nc=0;
-  list.forEach((w,i)=>{if(!use||!checked.has(i)){S.pois.push({id:Math.random(),name:w.name,lat:w.lat,lon:w.lon,legId:leg.id,k:w.k});return}
+function applyWps(use){const{list}=wpPend;wpPend=null;$('wps').classList.remove('on');
+  const last=S.legs.length-1,checked=new Set([...$('wplist').querySelectorAll('input:checked')].map(x=>+x.dataset.i));let nc=0;
+  list.forEach((w,i)=>{const leg=w.leg;if(!S.legs.includes(leg))return;const li=S.legs.indexOf(leg),T=leg.track;if(!use||!checked.has(i)){S.pois.push({id:Math.random(),name:w.name,lat:w.lat,lon:w.lon,legId:leg.id,k:w.k});return}
     const dEnd=hav(w,T[T.length-1]),dStart=hav(w,T[0]);
-    if(dEnd<300){leg.camp=w.name;if(li<last)nc++}
-    else if(li>0&&dStart<300){S.legs[li-1].camp=w.name;nc++}
+    const code=(w.name.match(SITECODE)||[])[1]||'';
+    if(dEnd<300){leg.camp=w.name;if(code)leg.campRes=code;if(li<last)nc++}
+    else if(li>0&&dStart<300){S.legs[li-1].camp=w.name;if(code)S.legs[li-1].campRes=code;nc++}
     else if(li===0&&dStart<300){S.pois.push({id:Math.random(),name:w.name,lat:w.lat,lon:w.lon,legId:leg.id,k:w.k})}
-    else{S.camps.push({id:Math.random(),name:w.name,lat:w.lat,lon:w.lon,legId:leg.id,k:w.k,idx:0});nc++}});
+    else{S.camps.push({id:Math.random(),name:w.name,res:code,lat:w.lat,lon:w.lon,legId:leg.id,k:w.k,idx:0});nc++}});
   rebuild();save();all();toast(nc?nc+(nc>1?' campsites':' campsite')+' set from waypoints':'Waypoints kept as points of interest')}
 $('wpok').onclick=()=>applyWps(true);$('wpnone').onclick=()=>applyWps(false);
 $('tname').oninput=e=>{S.name=e.target.value;save()};
@@ -710,69 +768,105 @@ async function topoForPdf(){if(!topoOn)return null;const mw=532,mh=300,SC=2,fit=
     const bm=await createImageBitmap(await r.blob());ctx.drawImage(bm,(tx*256/n-fit.cx)*k+W/2,(ty*256/n-fit.cy)*k+H/2,ts+1,ts+1);got++}catch(e){}}));
   if(!got)return null;ctx.fillStyle='rgba(255,255,255,.12)';ctx.fillRect(0,0,W,H);
   return{url:cv.toDataURL('image/jpeg',.82),fit}}
-function makePDF(topoImg){
-  const{jsPDF}=window.jspdf;const doc=new jsPDF({unit:'pt',format:'letter'});const PW=612,M=40;let y=M;
+function makePDF(topoImg,mode){
+  const EM=mode!=='trip';
+  const{jsPDF}=window.jspdf;const doc=new jsPDF({unit:'pt',format:'letter'});const PW=612,M=40,BOT=742;let y=M;
   const dd=days(),a=seg(0,S.track.length-1),f=S.f,t=S.track;
   const hex=c=>[parseInt(c.slice(1,3),16),parseInt(c.slice(3,5),16),parseInt(c.slice(5,7),16)];
-  const txt=(s,x,yy,o={})=>{s=String(s||'—').replace(/→/g,'->').replace(/[−–—]/g,'-').replace(/↑/g,'');doc.setFont('helvetica',o.b?'bold':'normal');doc.setFontSize(o.s||10);doc.setTextColor(...(o.c||[20,32,29]));const lines=doc.splitTextToSize(String(s||'—'),o.w||PW-2*M);doc.text(lines,x,yy);return lines.length*(o.s||10)*1.25};
+  const clean=s=>String(s==null||s===''?'—':s).replace(/→/g,'->').replace(/[−–—]/g,'-').replace(/↑/g,'');
+  const txt=(s,x,yy,o={})=>{doc.setFont('helvetica',o.b?'bold':'normal');doc.setFontSize(o.s||10);doc.setTextColor(...(o.c||[20,32,29]));const lines=doc.splitTextToSize(clean(s),o.w||PW-2*M);doc.text(lines,x,yy);return lines.length*(o.s||10)*1.25};
+  const hgt=(s,w,sz)=>{doc.setFontSize(sz||10);return doc.splitTextToSize(clean(s),w).length*(sz||10)*1.25};
+  const need=h=>{if(y+h>BOT){doc.addPage();y=M+10;return true}return false};
+  const rule=yy=>{doc.setDrawColor(222,228,225);doc.setLineWidth(.5);if(doc.setLineDashPattern)doc.setLineDashPattern([],0);doc.line(M,yy,PW-M,yy)};
+  const h2=s=>{need(40);y+=8;txt(s,M,y,{s:12,b:1});y+=16};
+  const TD=tripDates();
+  // header
   doc.setFillColor(20,53,45);doc.rect(0,0,PW,78,'F');
   txt(S.name||'Hiking trip',M,38,{s:22,b:1,c:[255,255,255]});
-  txt(`Trip plan for emergency contact · ${dd.length} days · ${fd(a.dist)} · +${fe(a.up)} / −${fe(a.dn)}`,M,60,{s:10,c:[200,220,212]});
+  txt(`${EM?'Emergency plan for the contact at home':'Trip plan'} · ${dd.length} days · ${fd(a.dist)} · +${fe(a.up)} / −${fe(a.dn)}`,M,60,{s:10,c:[200,220,212]});
   y=104;
-  const TD=tripDates(),plines=[];
-  parkBlocks().forEach(b=>{plines.push([b.title,'',1]);b.lines.forEach(([l,n])=>plines.push([l,n,0]));if(b.src)plines.push([b.src,'',0])});
-  if(!plines.length)plines.push(['Emergency','911',0]);
-  doc.setFontSize(9.5);const ph=plines.map(([l,n])=>Math.max(13,doc.splitTextToSize(l,n?360:PW-2*M-20).length*12+1));const bh=34+ph.reduce((a,b)=>a+b,0)+(TD?14:0);doc.setFillColor(253,236,226);doc.rect(M,y-14,PW-2*M,bh,'F');
-  txt('IF NOT HEARD FROM BY: '+(TD?TD.ov.toLocaleString(undefined,{dateStyle:'full',timeStyle:'short'}):'(start date not set)'),M+10,y+2,{s:12,b:1,c:[160,50,0]});
-  let by=y+18;if(TD){txt('Call for help and give them this sheet. Say the party is overdue in the backcountry and where.',M+10,by,{s:9.5,c:[120,40,0]});by+=14}
-  plines.forEach(([l,n,h],i)=>{txt(l,M+10,by,{s:9.5,b:h,c:[120,40,0],w:n?360:PW-2*M-20});if(n){doc.setFont('helvetica','bold');doc.setFontSize(10);txt(n,PW-M-10-doc.getTextWidth(n),by,{s:10,b:1,c:[160,50,0]})}by+=ph[i]});
-  y+=bh+6;
-  const kv=[['Start date',f.start?new Date(f.start+'T12:00').toLocaleDateString(undefined,{dateStyle:'full'}):''],['Planned exit',TD?TD.end.toLocaleDateString(undefined,{dateStyle:'full'})+` (${TD.n} days, ${TD.n-1} nights)`:''],[isLoop()?'Trailhead (loop)':'Start trailhead',thName('start')+' · '+ll(t[0].lat,t[0].lon)],...(isLoop()?[]:[['Finish trailhead',thName('end')+' · '+ll(t[t.length-1].lat,t[t.length-1].lon)]]),['Emergency contact',[f.contact,f.cphone].filter(Boolean).join(' · ')],['Vehicle',f.vehicle],['Gear / comms',f.gear],['Party',f.party]];
-  kv.forEach(([k,v])=>{txt(k,M,y,{s:9,b:1,c:[90,103,99]});y+=Math.max(14,txt(v,M+110,y,{s:10,w:PW-2*M-110}))+2});
-  // map
-  y+=6;const mw=PW-2*M,mh=topoImg?300:230;
-  if(topoImg){doc.addImage(topoImg.url,'JPEG',M,y,mw,mh)}
-  const MP=topoImg?topoImg.fit:pdfFit(mw,mh),P=(la,lo)=>{const[wx,wy]=MW(la,lo);return[M+mw/2+(wx-MP.cx)*MP.k,y+mh/2+(wy-MP.cy)*MP.k]};
-  doc.setDrawColor(220,226,223);doc.setLineWidth(.6);doc.rect(M,y,mw,mh);
-  if(topoImg){doc.setLineCap('round');doc.setLineJoin('round');dd.forEach((d)=>{doc.setDrawColor(255,255,255);doc.setLineWidth(4.2);const st=Math.max(1,Math.floor((d.to.idx-d.from.idx)/400));let prev=P(t[d.from.idx].lat,t[d.from.idx].lon);for(let j=d.from.idx+st;j<=d.to.idx+st-1;j+=st){const q=P(t[Math.min(j,d.to.idx)].lat,t[Math.min(j,d.to.idx)].lon);doc.line(prev[0],prev[1],q[0],q[1]);prev=q}})}
-  doc.setLineCap('round');doc.setLineJoin('round');
-  let rA=1e12;{let n=0;for(const l of S.legs){if(l.ret){rA=n;break}n+=l.track.length}}
-  dd.forEach((d,i)=>{const rt=d.from.idx>=rA-1;doc.setDrawColor(...hex(COLORS[i%COLORS.length]));doc.setLineWidth(rt?1.4:2.2);if(rt&&doc.setLineDashPattern)doc.setLineDashPattern([1.5,3.5],0);const st=Math.max(1,Math.floor((d.to.idx-d.from.idx)/400));let prev=P(t[d.from.idx].lat,t[d.from.idx].lon);for(let j=d.from.idx+st;j<=d.to.idx+st-1;j+=st){const q=P(t[Math.min(j,d.to.idx)].lat,t[Math.min(j,d.to.idx)].lon);doc.line(prev[0],prev[1],q[0],q[1]);prev=q}});if(doc.setLineDashPattern)doc.setLineDashPattern([],0);
-  const[sx,sy]=P(t[0].lat,t[0].lon);doc.setFillColor(20,53,45);doc.circle(sx,sy,4,'F');txt(thName('start'),sx+6,sy-5,{s:8,b:1});if(!isLoop()){const[fx,fy]=P(t[t.length-1].lat,t[t.length-1].lon);doc.rect(fx-3.5,fy-3.5,7,7,'F');txt(thName('end'),fx+6,fy+10,{s:8,b:1})}
-  [...S.camps].sort((a,b)=>a.idx-b.idx).forEach((c,i)=>{const[cx,cy]=P(c.lat,c.lon);doc.setFillColor(...hex(COLORS[i%COLORS.length]));doc.triangle(cx,cy-7,cx+6,cy+4,cx-6,cy+4,'F');txt(String(i+1),cx+8,cy+3,{s:8,b:1})});
-  txt('N',M+mw-24,y+14,{s:9,b:1});
-  if(topoImg)txt('Map: © OpenStreetMap contributors, SRTM · © OpenTopoMap (CC-BY-SA)',M,y+mh+9,{s:7,c:[120,130,126]});
-  y+=mh+(topoImg?24:20);
-  // table
-  const cols=[['Day',M],['Date',M+30],['From → To',M+100],['Dist',M+262],['Gain',M+310],['Loss',M+360],['Time',M+410],['Camp GPS',M+452]];
-  const thead=()=>{doc.setFillColor(240,243,241);doc.rect(M,y-11,PW-2*M,16,'F');cols.forEach(([c,x])=>txt(c,x+2,y,{s:8,b:1,c:[90,103,99]}));y+=16};
-  thead();
-  dd.forEach((d,i)=>{if(y>730){doc.addPage();y=M+10;thead()}
-    doc.setFillColor(...hex(COLORS[i%COLORS.length]));doc.rect(M,y-8,4,10,'F');
-    const h=Math.max(txt(`${d.from.name} → ${d.to.name}`+(d.surf!=='trail'?` (${SURF[d.surf][0].toLowerCase()})`:''),cols[2][1]+2,y,{s:9,w:156}),txt(d.to.lat!=null&&i<dd.length-1?ll(d.to.lat,d.to.lon):'—',cols[7][1]+2,y,{s:8,w:80}));
-    txt(String(i+1),cols[0][1]+10,y,{s:9,b:1});txt(dayDate(i),cols[1][1]+2,y,{s:9});txt(fd(d.dist),cols[3][1]+2,y,{s:9});txt('+'+fe(d.up),cols[4][1]+2,y,{s:9});txt('−'+fe(d.dn),cols[5][1]+2,y,{s:9});txt(fh(withBrk(d.hrs)),cols[6][1]+2,y,{s:9});
-    doc.setDrawColor(222,228,225);doc.setLineWidth(.5);if(doc.setLineDashPattern)doc.setLineDashPattern([],0);doc.line(M,y+h-3.5,PW-M,y+h-3.5);y+=h+9});
-  // profile
-  if(t.some(p=>p.ele!=null)){if(y>620){doc.addPage();y=M+10}y+=10;txt('Elevation profile',M,y,{s:11,b:1});y+=10;
+  // call-for-help box with park numbers
+  const parkBox=()=>{const plines=[];
+    parkBlocks().forEach(b=>{plines.push([b.title,'',1]);b.lines.forEach(([l,n])=>plines.push([l,n,0]));if(b.src)plines.push([b.src,'',0])});
+    if(!plines.length)plines.push(['Emergency','911',0]);
+    const ph=plines.map(([l,n])=>Math.max(13,hgt(l,n?360:PW-2*M-20,9.5)+1));const bh=34+ph.reduce((a,b)=>a+b,0)+(TD?14:0);need(bh+10);doc.setFillColor(253,236,226);doc.rect(M,y-14,PW-2*M,bh,'F');
+    txt('IF NOT HEARD FROM BY: '+(TD?TD.ov.toLocaleString(undefined,{dateStyle:'full',timeStyle:'short'}):'(start date not set)'),M+10,y+2,{s:12,b:1,c:[160,50,0]});
+    let by=y+18;if(TD){txt('Call for help and give them this sheet. Say the party is overdue in the backcountry and where.',M+10,by,{s:9.5,c:[120,40,0]});by+=14}
+    plines.forEach(([l,n,h],i)=>{txt(l,M+10,by,{s:9.5,b:h,c:[120,40,0],w:n?360:PW-2*M-20});if(n){doc.setFont('helvetica','bold');doc.setFontSize(10);txt(n,PW-M-10-doc.getTextWidth(n),by,{s:10,b:1,c:[160,50,0]})}by+=ph[i]});
+    y+=bh+6};
+  const keyFacts=()=>{const kv=[['Start date',f.start?new Date(f.start+'T12:00').toLocaleDateString(undefined,{dateStyle:'full'}):''],['Planned exit',TD?TD.end.toLocaleDateString(undefined,{dateStyle:'full'})+` (${TD.n} days, ${TD.n-1} nights)`:''],[isLoop()?'Trailhead (loop)':'Start trailhead',thName('start')+' · '+ll(t[0].lat,t[0].lon)],...(isLoop()?[]:[['Finish trailhead',thName('end')+' · '+ll(t[t.length-1].lat,t[t.length-1].lon)]])];
+    if(EM)kv.push(['Emergency contact',[f.contact,f.cphone].filter(Boolean).join(' · ')],['Vehicle',f.vehicle],['Gear / comms',f.gear]);
+    kv.forEach(([k,v])=>{const hh=Math.max(14,hgt(v,PW-2*M-110,10))+2;need(hh);txt(k,M,y,{s:9,b:1,c:[90,103,99]});txt(v,M+110,y,{s:10,w:PW-2*M-110});y+=hh})};
+  const partyTable=()=>{const P=(S.party||[]).filter(p=>p.n||p.ph||p.med);if(!P.length&&!(S.f.party||'').trim())return;
+    h2('Party');
+    if(!P.length){y+=txt(S.f.party,M,y,{s:10})+4;return}
+    const cols=EM?[['Name',0,118],['Age',118,30],['Phone',148,86],['Medical notes',234,130],['Their emergency contact',364,168]]:[['Name',0,150],['Age',150,34],['Phone',184,100],['Their emergency contact',284,248]];
+    const head=()=>{doc.setFillColor(240,243,241);doc.rect(M,y-11,PW-2*M,16,'F');cols.forEach(([c,x])=>txt(c,M+x+2,y,{s:8,b:1,c:[90,103,99]}));y+=17};
+    head();
+    P.forEach(p=>{const ec=[p.ecn,p.ecp].filter(Boolean).join(' · ');const vals={Name:p.n,Age:ageOn(p.dob),Phone:p.ph,'Medical notes':p.med,'Their emergency contact':ec};
+      const h=Math.max(...cols.map(([c,,w])=>hgt(vals[c],w-6,9)));if(need(h+8))head();
+      cols.forEach(([c,x,w])=>txt(vals[c],M+x+2,y,{s:9,w:w-6,b:c==='Name'}));rule(y+h-3.5);y+=h+9});};
+  const mapBlock=()=>{const mw=PW-2*M,mh=topoImg?300:230;need(mh+30);
+    if(topoImg){doc.addImage(topoImg.url,'JPEG',M,y,mw,mh)}
+    const MP=topoImg?topoImg.fit:pdfFit(mw,mh),P=(la,lo)=>{const[wx,wy]=MW(la,lo);return[M+mw/2+(wx-MP.cx)*MP.k,y+mh/2+(wy-MP.cy)*MP.k]};
+    doc.setDrawColor(220,226,223);doc.setLineWidth(.6);doc.rect(M,y,mw,mh);
+    const path=(d,cb)=>{const st=Math.max(1,Math.floor((d.to.idx-d.from.idx)/400));let prev=P(t[d.from.idx].lat,t[d.from.idx].lon);for(let j=d.from.idx+st;j<=d.to.idx+st-1;j+=st){const q=P(t[Math.min(j,d.to.idx)].lat,t[Math.min(j,d.to.idx)].lon);cb(prev,q);prev=q}};
+    doc.setLineCap('round');doc.setLineJoin('round');
+    if(topoImg)dd.forEach(d=>{doc.setDrawColor(255,255,255);doc.setLineWidth(4.2);path(d,(p,q)=>doc.line(p[0],p[1],q[0],q[1]))});
+    let rA=1e12;{let n=0;for(const l of S.legs){if(l.ret){rA=n;break}n+=l.track.length}}
+    dd.forEach((d,i)=>{const rt=d.from.idx>=rA-1;doc.setDrawColor(...hex(COLORS[i%COLORS.length]));doc.setLineWidth(rt?1.4:2.2);if(rt&&doc.setLineDashPattern)doc.setLineDashPattern([1.5,3.5],0);path(d,(p,q)=>doc.line(p[0],p[1],q[0],q[1]))});if(doc.setLineDashPattern)doc.setLineDashPattern([],0);
+    const[sx,sy]=P(t[0].lat,t[0].lon);doc.setFillColor(20,53,45);doc.circle(sx,sy,4,'F');txt(thName('start'),sx+6,sy-5,{s:8,b:1});if(!isLoop()){const[fx,fy]=P(t[t.length-1].lat,t[t.length-1].lon);doc.rect(fx-3.5,fy-3.5,7,7,'F');txt(thName('end'),fx+6,fy+10,{s:8,b:1})}
+    [...S.camps].sort((a,b)=>a.idx-b.idx).forEach((c,i)=>{const[cx,cy]=P(c.lat,c.lon);doc.setFillColor(...hex(COLORS[i%COLORS.length]));doc.triangle(cx,cy-7,cx+6,cy+4,cx-6,cy+4,'F');txt(String(i+1),cx+8,cy+3,{s:8,b:1})});
+    txt('N',M+mw-24,y+14,{s:9,b:1});
+    if(topoImg)txt('Map: © OpenStreetMap contributors, SRTM · © OpenTopoMap (CC-BY-SA)',M,y+mh+9,{s:7,c:[120,130,126]});
+    y+=mh+(topoImg?24:20)};
+  const campLabel=(d,i)=>i<dd.length-1?d.to.name+(d.to.res?' (site '+d.to.res+')':''):d.to.name+' (trip ends)';
+  const dayTable=()=>{h2(EM?'Where they sleep each night':'Days at a glance');
+    const cols=[['Day',M],['Date',M+30],['Night at',M+96],['Camp GPS',M+262],['Dist',M+350],['Gain',M+398],['Time',M+452]];
+    const head=()=>{doc.setFillColor(240,243,241);doc.rect(M,y-11,PW-2*M,16,'F');cols.forEach(([c,x])=>txt(c,x+2,y,{s:8,b:1,c:[90,103,99]}));y+=17};
+    head();
+    dd.forEach((d,i)=>{const h=Math.max(hgt(campLabel(d,i),160,9),hgt('x',80,8));if(need(h+8))head();
+      doc.setFillColor(...hex(COLORS[i%COLORS.length]));doc.rect(M,y-8,4,10,'F');
+      txt(String(i+1),cols[0][1]+10,y,{s:9,b:1});txt(dayDate(i),cols[1][1]+2,y,{s:9});txt(campLabel(d,i),cols[2][1]+2,y,{s:9,w:160});
+      txt(d.to.lat!=null&&i<dd.length-1?ll(d.to.lat,d.to.lon):'—',cols[3][1]+2,y,{s:8,w:86});txt(fd(d.dist),cols[4][1]+2,y,{s:9});txt('+'+fe(d.up),cols[5][1]+2,y,{s:9});txt(fh(withBrk(d.hrs)),cols[6][1]+2,y,{s:9});
+      rule(y+h-3.5);y+=h+9})};
+  const wholeProfile=()=>{if(!t.some(p=>p.ele!=null))return;need(150);h2('Elevation profile, whole trip');
     const ph=100,pw=PW-2*M,es=t.map(p=>p.ele??0),lo=Math.min(...es),hi=Math.max(...es),tot=D[D.length-1],X=d=>M+d/tot*pw,Y=e=>y+ph-(e-lo)/((hi-lo)||1)*ph;
-    doc.setDrawColor(220,226,223);doc.rect(M,y,pw,ph);
+    doc.setDrawColor(220,226,223);doc.setLineWidth(.6);doc.rect(M,y,pw,ph);
     dd.forEach((d,i)=>{doc.setDrawColor(...hex(COLORS[i%COLORS.length]));doc.setLineWidth(1.4);const st=Math.max(1,Math.floor(t.length/500));for(let j=d.from.idx;j<d.to.idx;j+=st){const n=Math.min(j+st,d.to.idx);doc.line(X(D[j]),Y(es[j]),X(D[n]),Y(es[n]))}});
-    txt(fe(hi),M+4,y+10,{s:8,c:[90,103,99]});txt(fe(lo),M+4,y+ph-4,{s:8,c:[90,103,99]});txt(fd(tot),M+pw-40,y+ph+12,{s:8,c:[90,103,99]});y+=ph+26}
-  if(S.pois.length){if(y>680){doc.addPage();y=M+10}txt('Waypoints',M,y,{s:11,b:1});y+=16;
-    S.pois.map(p=>({p,i:legOff(p.legId)+p.k})).sort((a,b)=>a.i-b.i).forEach(({p,i})=>{if(y>740){doc.addPage();y=M+10}const di=S.camps.filter(c=>c.idx<=i).length;txt(p.name,M,y,{s:9,w:200});txt('Day '+(di+1)+' · '+fd(D[Math.min(i,D.length-1)])+' in',M+210,y,{s:9});txt(ll(p.lat,p.lon),M+330,y,{s:9});y+=14});y+=10}
-  if(f.notes){if(y>700){doc.addPage();y=M+10}txt('Bail-out routes and notes',M,y,{s:11,b:1});y+=16;y+=txt(f.notes,M,y,{s:10})}
-  const n=doc.getNumberOfPages();for(let i=1;i<=n;i++){doc.setPage(i);txt(`Generated ${new Date().toLocaleString()} · page ${i} of ${n} · distances and times are estimates`,M,770,{s:8,c:[120,130,126]})}
+    txt(fe(hi),M+4,y+10,{s:8,c:[90,103,99]});txt(fe(lo),M+4,y+ph-4,{s:8,c:[90,103,99]});txt(fd(tot),M+pw-40,y+ph+12,{s:8,c:[90,103,99]});y+=ph+26};
+  const daySections=()=>{if(!dd.length)return;doc.addPage();y=M+10;txt('Day by day',M,y,{s:16,b:1});y+=22;
+    const hasE=t.some(p=>p.ele!=null);
+    dd.forEach((d,i)=>{const ph=hasE?70:0;need(70+ph);
+      const c=hex(COLORS[i%COLORS.length]);doc.setFillColor(...c);doc.rect(M,y-12,5,16,'F');
+      txt(`Day ${i+1}${dayDate(i)?' · '+dayDate(i):''}`,M+12,y,{s:12,b:1});y+=16;
+      y+=txt(`${d.from.name} → ${campLabel(d,i).replace(/ \(trip ends\)$/,'')}`,M+12,y,{s:10,w:PW-2*M-12})+1;
+      txt(`${fd(d.dist)} · +${fe(d.up)} / −${fe(d.dn)} · ${fh(withBrk(d.hrs))} with breaks (${fh(d.hrs)} moving) · likely ${fh(withBrk(d.hrs)*.85)} to ${fh(withBrk(d.hrs)*1.15)}${d.surf!=='trail'?' · '+SURF[d.surf][0].toLowerCase():''}`,M+12,y,{s:9,c:[90,103,99],w:PW-2*M-12});y+=13;
+      if(hasE){const es=t.slice(d.from.idx,d.to.idx+1).map(p=>p.ele??0),lo=Math.min(...es),hi=Math.max(...es),pw=PW-2*M-60,X0=M+12,d0=D[d.from.idx],dl=(D[d.to.idx]-d0)||1;
+        const X=k=>X0+(D[d.from.idx+k]-d0)/dl*pw,Y=e=>y+4+ph-8-(e-lo)/((hi-lo)||1)*(ph-12);
+        doc.setFillColor(246,248,247);doc.rect(X0,y+2,pw,ph-4,'F');doc.setDrawColor(...c);doc.setLineWidth(1.3);const st=Math.max(1,Math.floor(es.length/300));
+        for(let k=0;k<es.length-1;k+=st){const n=Math.min(k+st,es.length-1);doc.line(X(k),Y(es[k]),X(n),Y(es[n]))}
+        txt(fe(hi),X0+pw+6,y+12,{s:8,c:[90,103,99]});txt(fe(lo),X0+pw+6,y+ph-6,{s:8,c:[90,103,99]});y+=ph+12}
+      if(i<dd.length-1&&d.to.lat!=null){txt('Camp GPS: '+ll(d.to.lat,d.to.lon)+(d.to.res?' · site '+d.to.res:''),M+12,y,{s:9});y+=12}
+      rule(y+2);y+=18})};
+  const waypoints=()=>{if(!S.pois.length)return;h2('Waypoints');
+    S.pois.map(p=>({p,i:legOff(p.legId)+p.k})).sort((a,b)=>a.i-b.i).forEach(({p,i})=>{need(14);const di=S.camps.filter(c=>c.idx<=i).length;txt(p.name,M,y,{s:9,w:200});txt('Day '+(di+1)+' · '+fd(D[Math.min(i,D.length-1)])+' in',M+210,y,{s:9});txt(ll(p.lat,p.lon),M+330,y,{s:9});y+=14});y+=6};
+  const notes=()=>{if(!f.notes)return;h2('Bail-out routes and notes');need(hgt(f.notes,PW-2*M,10));y+=txt(f.notes,M,y,{s:10})};
+  if(EM){parkBox();keyFacts();partyTable();y+=6;mapBlock();dayTable();notes();waypoints()}
+  else{keyFacts();y+=6;mapBlock();dayTable();wholeProfile();partyTable();notes();waypoints();h2('Emergency numbers and call-for-help time');y+=6;parkBox();daySections()}
+  const n=doc.getNumberOfPages();for(let i=1;i<=n;i++){doc.setPage(i);txt(`${EM?'Emergency plan':'Trip plan'} · generated ${new Date().toLocaleString()} · page ${i} of ${n} · distances and times are estimates`,M,770,{s:8,c:[120,130,126]})}
   return doc.output('blob');
 }
 const slug=()=>(S.name||'trip').replace(/[^\w-]+/g,'-').replace(/^-|-$/g,'').toLowerCase()||'trip';
-const NB=window.AndroidBridge||null;
+const APPV='0.261113';const NB=window.AndroidBridge||null;
 const MIME={pdf:'application/pdf',json:'application/json',gpx:'application/gpx+xml'};
 async function give(name,data){if(NB){try{const blob=data instanceof Blob?data:new Blob([data]);const b64=await new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(String(r.result).split(',')[1]||'');r.onerror=no;r.readAsDataURL(blob)});
     NB.saveFile(name,b64,MIME[name.split('.').pop()]||'application/octet-stream')}catch(e){toast('Could not save the file')}return}
   if(!dl){$('pdfnote').textContent='Saving files is not available in this view. Open the page on claude.ai in a browser.';return}
   try{await dl.save({filename:name,data});toast('Saved '+name)}catch(e){if(e&&e.code==='declined')return;if(e&&e.code==='host_unavailable')$('pdfnote').textContent='This app can\'t save files. Open the page in a browser or on a computer.';else toast('Could not save the file')}}
-$('pdf').onclick=async()=>{if(!S.track.length)return toast('Load a route first');if(!window.jspdf)return toast('PDF library did not load; check your connection');const b=$('pdf');b.disabled=true;if(topoOn)toast('Preparing the map…');try{const ti=await topoForPdf();give(slug()+'-trip-plan.pdf',makePDF(ti))}finally{b.disabled=false}};
-$('sharetrip').onclick=()=>{if(!S.track.length)return toast('Nothing to share yet');const t=tripData();t.f={start:S.f.start||'',buf:S.f.buf,otime:S.f.otime,notes:S.f.notes||''};delete t.id;give(slug()+'.trailplan.json',JSON.stringify({trailplanner:1,version:'0.261112',trip:t}))};
+async function exportPdf(mode,btn){if(!S.track.length)return toast('Load a route first');if(!window.jspdf)return toast('PDF library did not load; check your connection');btn.disabled=true;if(topoOn)toast('Preparing the map…');try{const ti=await topoForPdf();give(slug()+(mode==='trip'?'-trip-plan.pdf':'-emergency-plan.pdf'),makePDF(ti,mode))}finally{btn.disabled=false}}
+$('pdf').onclick=()=>exportPdf('emergency',$('pdf'));$('pdftrip').onclick=()=>exportPdf('trip',$('pdftrip'));
+$('sharetrip').onclick=()=>{if(!S.track.length)return toast('Nothing to share yet');const t=tripData();t.party=(S.party||[]).map(p=>({id:p.id,n:p.n}));t.f={start:S.f.start||'',buf:S.f.buf,otime:S.f.otime,notes:S.f.notes||''};delete t.id;give(slug()+'.trailplan.json',JSON.stringify({trailplanner:1,version:APPV,trip:t}))};
 
 const LIB={db:null,ls:false,
   open(){if(this.db)return Promise.resolve(this.db);return new Promise((ok,no)=>{try{const r=indexedDB.open('trailplanner',1);r.onupgradeneeded=()=>r.result.createObjectStore('trips',{keyPath:'id'});r.onsuccess=()=>{this.db=r.result;ok(this.db)};r.onerror=()=>no(r.error)}catch(e){no(e)}})},
@@ -791,12 +885,12 @@ async function openTrips(){$('trips').classList.add('on');$('tripnote').innerHTM
   let list=[];try{list=(await LIB.all()).sort((a,b)=>b.updated-a.updated)}catch(e){}
   const fmtD=v=>new Date(v).toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'});
   $('triplist').innerHTML=list.length?list.map(r=>`<div class="trow${r.id===S.id?' cur':''}"><div><b>${esc(r.name)}</b><small>${r.days} day${r.days===1?'':'s'} · ${fd(r.dist||0)}${r.start?' · starts '+esc(fmtD(r.start+'T12:00')):''} · saved ${esc(fmtD(r.updated))}</small></div><div class="btns"><button class="pri" data-topen="${esc(r.id)}">Open</button><button data-tshare="${esc(r.id)}">Share</button><button data-tdel="${esc(r.id)}">Delete</button></div></div>`).join(''):'<p class="note">No saved trips yet. Tap Save at the top to keep the trip you are planning.</p>'}
-$('mytrips').onclick=openTrips;$('savetrip').onclick=saveTrip;$('tclose').onclick=()=>$('trips').classList.remove('on');
+$('mytrips').onclick=openTrips;$('tbackup').onclick=backupAll;$('savetrip').onclick=saveTrip;$('tclose').onclick=()=>$('trips').classList.remove('on');
 $('trips').addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;if(e.target.id==='trips'){$('trips').classList.remove('on');return}
   if(b.id==='tsavecur'){await saveTrip();openTrips();return}
   const all=async()=>{try{return await LIB.all()}catch(err){return[]}};
   if(b.dataset.topen){const r=(await all()).find(x=>x.id===b.dataset.topen);if(!r)return;if(r.id!==S.id)stash();load({...r.data,id:r.id});save();$('trips').classList.remove('on');toast('Opened '+r.name)}
-  if(b.dataset.tshare){const r=(await all()).find(x=>x.id===b.dataset.tshare);if(!r)return;const t=JSON.parse(JSON.stringify(r.data));const f=t.f||{};t.f={start:f.start||'',buf:f.buf,otime:f.otime,notes:f.notes||''};delete t.id;give((r.name||'trip').replace(/[^\w-]+/g,'-').toLowerCase()+'.trailplan.json',JSON.stringify({trailplanner:1,version:'0.261112',trip:t}))}
+  if(b.dataset.tshare){const r=(await all()).find(x=>x.id===b.dataset.tshare);if(!r)return;const t=JSON.parse(JSON.stringify(r.data));t.party=(t.party||[]).map(p=>({id:p.id,n:p.n}));const f=t.f||{};t.f={start:f.start||'',buf:f.buf,otime:f.otime,notes:f.notes||''};delete t.id;give((r.name||'trip').replace(/[^\w-]+/g,'-').toLowerCase()+'.trailplan.json',JSON.stringify({trailplanner:1,version:APPV,trip:t}))}
   if(b.dataset.tdel){if(b.dataset.armed!=='1'){b.dataset.armed='1';b.textContent='Tap again to delete';setTimeout(()=>{if(b.isConnected){b.dataset.armed='';b.textContent='Delete'}},3000);return}
     await LIB.del(b.dataset.tdel).catch(()=>{});if(b.dataset.tdel===S.id){delete S.id;save();head()}toast('Trip deleted');openTrips()}});
 $('tnew').onclick=()=>{stash();load({name:'',legs:[],camps:[],f:{},units:S.units});save();$('trips').classList.remove('on');toast('New trip started. Import a route to begin.')};
