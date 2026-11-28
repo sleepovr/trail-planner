@@ -1,7 +1,12 @@
-# Trippin' in the Trees v2.261110 (Android)
+# Trippin' in the Trees v2.261111 (Android)
 
 Plan multi-day hikes from your Suunto routes: campsites, daily distance, climbing and time,
 your own pace, and a PDF for your emergency contact.
+
+## 2.261111
+
+- Route builder map: a tile that fails to load is retried (5 times over about 40 s) instead of leaving a blank square.
+- Server: a failed topo tile answers 503 with Retry-After; failures are logged (once a minute) and listed at `/api/tiles/status` with the reason.
 
 ## 2.261110
 
@@ -183,5 +188,5 @@ Map data © OpenStreetMap contributors, SRTM; map style © OpenTopoMap (CC-BY-SA
 ## Updating the planner
 
 The whole planner is one file: `app/src/main/assets/index.html`. Replace it and press Run again.
-Version is set in `app/build.gradle` (`versionName '2.261110'`, `versionCode 2261110`).
+Version is set in `app/build.gradle` (`versionName '2.261111'`, `versionCode 2261111`).
 Scheme: MAJOR.YYMMRR, release count restarts at 01 each month and with each new major version; versionCode = MAJOR × 1,000,000 + YYMMRR. The server image uses the same version.

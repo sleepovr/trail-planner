@@ -165,7 +165,16 @@ let tileBusy = 0; const tileWait = [];
 const tileSlot = () => new Promise(ok => { if (tileBusy < TILE_PARALLEL) { tileBusy++; ok(); } else tileWait.push(ok); });
 const tileDone = () => { const n = tileWait.shift(); if (n) n(); else tileBusy--; };
 const inflight = new Map();
+// Tile health, for /api/tiles/status and the log.
+const TSTAT = { served: 0, fetched: 0, failed: 0, recent: [], lastLog: 0 };
+function tileFail(key, e) {
+  TSTAT.failed++;
+  TSTAT.recent.unshift({ at: new Date().toISOString(), tile: key, error: String(e.message || e) });
+  TSTAT.recent.length = Math.min(TSTAT.recent.length, 20);
+  if (Date.now() - TSTAT.lastLog > 60e3) { TSTAT.lastLog = Date.now(); log('tiles: OpenTopoMap failed for', key, '-', e.message || e, `(${TSTAT.failed} failures so far)`); }
+}
 async function tile(z, x, y) {
+  TSTAT.served++;
   const file = path.join(DATA, 'tiles', String(z), String(x), y + '.png');
   let st = null; try { st = await fsp.stat(file); } catch (e) { }
   if (st && Date.now() - st.mtimeMs < TILE_REFRESH_MS) return fsp.readFile(file);
@@ -178,6 +187,7 @@ async function tile(z, x, y) {
       if (!r.type.startsWith('image/')) throw new Error('not an image');
       await fsp.mkdir(path.dirname(file), { recursive: true });
       await fsp.writeFile(file, r.body);
+      TSTAT.fetched++;
       return r.body;
     } finally { tileDone(); inflight.delete(key); }
   })()); return inflight.get(key); };
@@ -279,6 +289,7 @@ async function api(req, res, url) {
     catch (e) { return json(res, e.status || 500, { error: e.message }); }
   }
   if (p === '/api/route/status') return json(res, 200, ROUTING.status());
+  if (p === '/api/tiles/status') return json(res, 200, { parallel: TILE_PARALLEL, downloading: tileBusy, waiting: tileWait.length, requested: TSTAT.served, downloaded: TSTAT.fetched, failed: TSTAT.failed, recent_failures: TSTAT.recent });
   if (p === '/api/campsites') {
     const q = url.searchParams, v = ['s', 'w', 'n', 'e'].map(k => +q.get(k));
     if (v.some(x => !isFinite(x)) || v[0] > v[2] || v[1] > v[3]) return json(res, 400, { error: 'Send s, w, n, e' });
@@ -340,7 +351,7 @@ const server = http.createServer(async (req, res) => {
       const [z, x, y] = t.slice(1).map(Number);
       if (z > 17 || x >= 2 ** z || y >= 2 ** z) return send(res, 404, 'no tile', 'text/plain');
       try { return send(res, 200, await tile(z, x, y), 'image/png', { 'Cache-Control': 'private, max-age=604800' }); }
-      catch (e) { return send(res, 502, 'tile unavailable', 'text/plain'); }
+      catch (e) { tileFail(`${z}/${x}/${y}`, e); return send(res, 503, 'tile unavailable', 'text/plain', { 'Retry-After': '5', 'Cache-Control': 'no-store' }); }
     }
     if (url.pathname === '/' || url.pathname === '/index.html') return send(res, 200, indexHtml(), TYPES['.html'], { 'Cache-Control': 'no-cache' });
     const name = path.basename(url.pathname);
