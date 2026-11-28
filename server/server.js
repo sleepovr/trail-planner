@@ -195,6 +195,10 @@ function indexHtml() {
   return page;
 }
 
+// ---------- Android app shipped in the image ----------
+const APK_DIR = process.env.APK_DIR || path.join(__dirname, 'apk');
+function apkFile() { try { const f = fs.readdirSync(APK_DIR).find(n => n.endsWith('.apk')); return f ? path.join(APK_DIR, f) : null; } catch (e) { return null; } }
+
 // ---------- HTTP ----------
 function send(res, code, body, type = 'application/json', extra = {}) {
   const buf = Buffer.isBuffer(body) ? body : Buffer.from(typeof body === 'string' ? body : JSON.stringify(body));
@@ -214,7 +218,14 @@ async function api(req, res, url) {
   if (p === '/api/health') return json(res, 200, { ok: true, version: VERSION });
   const email = await whoIs(req);
   const dir = await ensureUser(email);
-  if (p === '/api/me') return json(res, 200, { email, version: VERSION, admin: !!ADMIN && email === ADMIN });
+  if (p === '/api/me') return json(res, 200, { email, version: VERSION, admin: !!ADMIN && email === ADMIN, apk: !!apkFile() });
+  if (p === '/api/app') { const f = apkFile(); return json(res, 200, { version: VERSION, apk: !!f, size: f ? fs.statSync(f).size : 0 }); }
+  if (p === '/api/app.apk' && req.method === 'GET') {
+    const f = apkFile(); if (!f) return json(res, 404, { error: 'No Android app in this server image' });
+    const st = fs.statSync(f);
+    res.writeHead(200, { 'Content-Type': 'application/vnd.android.package-archive', 'Content-Length': st.size, 'Content-Disposition': `attachment; filename="TrippinInTheTrees-v${VERSION}.apk"`, 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff' });
+    return fs.createReadStream(f).pipe(res);
+  }
   const admin = () => { if (!ADMIN || email !== ADMIN) throw Object.assign(new Error('Only the server owner can do that'), { status: 403 }); };
   if (p === '/api/parks/lookup' && req.method === 'POST') { const b = JSON.parse(await readBody(req) || '{}'); return json(res, 200, PARKS.lookup(Array.isArray(b.pts) ? b.pts : [])); }
   if (p === '/api/parks/status') return json(res, 200, PARKS.status());

@@ -9,6 +9,8 @@ ADD https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js /app/pub
 COPY app/src/main/assets/index.html app/src/main/assets/parks.json /app/public/
 COPY server/static/ /app/public/
 COPY server/server.js server/parks.js server/parkcheck.js /app/
+# The matching Android app (the build puts it in server/apk/; empty for local builds)
+COPY server/apk/ /app/apk/
 RUN chmod -R a+rX /app
 EXPOSE 8080
 VOLUME /data

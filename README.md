@@ -1,7 +1,15 @@
-# Trippin' in the Trees v2.261105 (Android)
+# Trippin' in the Trees v2.261106 (Android)
 
 Plan multi-day hikes from your Suunto routes: campsites, daily distance, climbing and time,
 your own pace, and a PDF for your emergency contact.
+
+## 2.261106
+
+- The server image now carries the matching Android app (the APK build runs first, then the server image is built with it; `server.yml` merged into `build.yml`).
+- Server: `/api/app` (version, whether an app is included) and `/api/app.apk` (download, signed-in users only); `/api/me` reports `apk`.
+- Android: after a sync, if the server is newer, an "Update available" bar offers Update (downloads with the sign-in cookie and opens Android's installer; asks once for permission to install apps) or Later. Me → Check for update.
+- Server web page: Me → Get the Android app.
+- Plan checklist names the route by its trailheads ("Paint Pots to Floe Lake trailhead").
 
 ## 2.261105
 
@@ -155,5 +163,5 @@ Map data © OpenStreetMap contributors, SRTM; map style © OpenTopoMap (CC-BY-SA
 ## Updating the planner
 
 The whole planner is one file: `app/src/main/assets/index.html`. Replace it and press Run again.
-Version is set in `app/build.gradle` (`versionName '2.261105'`, `versionCode 2261105`).
+Version is set in `app/build.gradle` (`versionName '2.261106'`, `versionCode 2261106`).
 Scheme: MAJOR.YYMMRR, release count restarts at 01 each month and with each new major version; versionCode = MAJOR × 1,000,000 + YYMMRR. The server image uses the same version.

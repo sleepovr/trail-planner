@@ -7,7 +7,9 @@ import android.content.ComponentName;
 import android.content.Intent;
 import android.database.Cursor;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
+import android.provider.Settings;
 import android.provider.OpenableColumns;
 import android.util.Base64;
 import android.webkit.CookieManager;
@@ -59,7 +61,7 @@ public class MainActivity extends Activity {
     private static final String HOME = "https://appassets.androidplatform.net/assets/index.html";
     private static final int PICK_FILE = 42;
     private static final int MAX_BYTES = 25 * 1024 * 1024;
-    private static final String UA = "TrippinInTheTrees/2.261105 (Android; private hiking trip planner)";
+    private static final String UA = "TrippinInTheTrees/2.261106 (Android; private hiking trip planner)";
     private static final Pattern TILE_PATH = Pattern.compile("^/tiles/(\\d{1,2})/(\\d{1,6})/(\\d{1,6})\\.png$");
     private static final long TILE_REFRESH_MS = 60L * 24 * 3600 * 1000; // re-check a cached tile after 60 days
     // OpenTopoMap is a volunteer-run server: never more than 2 downloads at once
@@ -343,7 +345,7 @@ public class MainActivity extends Activity {
     }
 
     private Fetched get(String start) throws IOException {
-        return get(start, "Mozilla/5.0 (Linux; Android) TrippinInTheTrees/2.261105");
+        return get(start, "Mozilla/5.0 (Linux; Android) TrippinInTheTrees/2.261106");
     }
 
     private Fetched get(String start, String agent) throws IOException {
@@ -510,7 +512,7 @@ public class MainActivity extends Activity {
                 c.setReadTimeout(60000);
                 c.setRequestMethod(method);
                 c.setRequestProperty("Accept", "application/json");
-                c.setRequestProperty("User-Agent", "TrippinInTheTrees-android/2.261105");
+                c.setRequestProperty("User-Agent", "TrippinInTheTrees-android/2.261106");
                 String ck = CookieManager.getInstance().getCookie(url);
                 if (ck != null) c.setRequestProperty("Cookie", ck);
                 if (body != null && !body.isEmpty()) {
@@ -538,6 +540,66 @@ public class MainActivity extends Activity {
             }
             js("window.__nativeText&&window.__nativeText(" + JSONObject.quote(id) + "," + (text == null ? "null" : JSONObject.quote(text)) + "," + (err == null ? "null" : JSONObject.quote(err)) + ")");
         });
+    }
+
+    /** Update file waiting for the "install unknown apps" permission. */
+    private File pendingApk = null;
+
+    /** Downloads the app from the user's server (with the sign-in cookie) and opens Android's installer. */
+    void installUpdate(final String url) {
+        net.submit(() -> {
+            try {
+                if (url == null || !url.startsWith("https://")) throw new IOException("only https");
+                HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+                c.setInstanceFollowRedirects(false);
+                c.setConnectTimeout(10000);
+                c.setReadTimeout(120000);
+                c.setRequestProperty("User-Agent", "TrippinInTheTrees-android/2.261106");
+                String ck = CookieManager.getInstance().getCookie(url);
+                if (ck != null) c.setRequestProperty("Cookie", ck);
+                int code = c.getResponseCode();
+                if ((code >= 300 && code < 400) || code == 401 || code == 403) { c.disconnect(); throw new IOException("Sign in to your server again, then try the update"); }
+                if (code != 200) { c.disconnect(); throw new IOException("the server said HTTP " + code); }
+                String type = c.getContentType();
+                if (type == null || !type.startsWith("application/vnd.android.package-archive")) { c.disconnect(); throw new IOException("the server didn't send the app"); }
+                File dir = new File(getCacheDir(), "updates");
+                if (!dir.exists() && !dir.mkdirs()) throw new IOException("no storage");
+                File file = new File(dir, "TrippinInTheTrees-update.apk");
+                try (InputStream in = c.getInputStream(); FileOutputStream out = new FileOutputStream(file)) {
+                    byte[] buf = new byte[65536]; int n;
+                    while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+                }
+                c.disconnect();
+                runOnUiThread(() -> startInstall(file));
+            } catch (Exception e) {
+                error("Couldn't download the update: " + e.getMessage());
+            }
+        });
+    }
+
+    void startInstall(File file) {
+        if (Build.VERSION.SDK_INT >= 26 && !getPackageManager().canRequestPackageInstalls()) {
+            pendingApk = file;
+            js("window.__nativeStatus&&window.__nativeStatus(" + JSONObject.quote("Allow Trippin' in the Trees to install the update, then come back") + ")");
+            Intent allow = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName()));
+            startActivity(allow);
+            return;
+        }
+        pendingApk = null;
+        Uri uri = FileProvider.getUriForFile(this, getPackageName() + ".files", file);
+        Intent i = new Intent(Intent.ACTION_VIEW);
+        i.setDataAndType(uri, "application/vnd.android.package-archive");
+        i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+        startActivity(i);
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (pendingApk != null && pendingApk.exists() && Build.VERSION.SDK_INT >= 26 && getPackageManager().canRequestPackageInstalls()) {
+            File f = pendingApk;
+            startInstall(f);
+        }
     }
 
     /** Methods the page can call as window.AndroidBridge.* */
@@ -593,6 +655,11 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void serverSignIn(final String base) {
             runOnUiThread(() -> openSignIn(base));
+        }
+
+        @JavascriptInterface
+        public void installUpdate(String url) {
+            MainActivity.this.installUpdate(url);
         }
 
         @JavascriptInterface
