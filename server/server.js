@@ -15,7 +15,7 @@ const PORT = +(process.env.PORT || 8080);
 const DATA = process.env.DATA_DIR || '/data';
 const PUBLIC = process.env.PUBLIC_DIR || path.join(__dirname, 'public');
 const CF_TEAM = (process.env.CF_ACCESS_TEAM || '').replace(/^https?:\/\//, '').replace(/\/+$/, '');
-const CF_AUD = process.env.CF_ACCESS_AUD || '';
+const CF_AUD = (process.env.CF_ACCESS_AUD || '').trim().replace(/^["']+|["']+$/g, '').trim();
 const LOCAL_USER = (process.env.LOCAL_USER || '').trim().toLowerCase();
 const ADMIN = (process.env.ADMIN_EMAIL || LOCAL_USER).trim().toLowerCase();
 const CONTACT = process.env.CONTACT_EMAIL || '';
@@ -49,7 +49,7 @@ async function verifyAccess(token) {
   const ok = crypto.verify('RSA-SHA256', Buffer.from(h + '.' + p), crypto.createPublicKey({ key: jwk, format: 'jwk' }), b64u(sig));
   if (!ok) throw new Error('bad signature');
   const aud = Array.isArray(claims.aud) ? claims.aud : [claims.aud];
-  if (CF_AUD && !aud.includes(CF_AUD)) throw new Error('wrong audience');
+  if (CF_AUD && !aud.includes(CF_AUD)) { const sh = v => String(v || '').slice(0, 8) + '…'; console.warn('Access token audience ' + aud.join(', ') + ' does not match CF_ACCESS_AUD ' + CF_AUD); throw new Error('wrong audience: the token is for ' + aud.map(sh).join(', ') + ' but CF_ACCESS_AUD starts ' + sh(CF_AUD)); }
   if (claims.exp && claims.exp * 1000 < Date.now()) throw new Error('expired');
   if (!claims.email) throw new Error('no email');
   return String(claims.email).toLowerCase();
