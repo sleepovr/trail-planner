@@ -81,15 +81,43 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - uses: docker/build-push-action@v6
+      - name: Build the server image
+        uses: docker/build-push-action@v6
         with:
           context: .
           file: server/Dockerfile
-          push: true
+          load: true
           build-args: APP_VERSION=${{ steps.v.outputs.version }}
-          tags: |
-            ghcr.io/sleepovr/trippin-server:latest
-            ghcr.io/sleepovr/trippin-server:${{ steps.v.outputs.version }}
-          labels: |
-            org.opencontainers.image.source=https://github.com/sleepovr/trail-planner
-            org.opencontainers.image.title=Trippin' in the Trees server
+          tags: trippin-test:latest
+      - name: Test trail routing (real BRouter, real map tile)
+        run: |
+          mkdir -p /tmp/td && sudo chown 568:568 /tmp/td
+          docker run -d --name tt -u 568:568 -p 8080:8080 -e LOCAL_USER=ci@example.com -v /tmp/td:/data trippin-test:latest
+          for i in $(seq 1 30); do curl -sf localhost:8080/api/health >/dev/null && break; sleep 2; done
+          curl -sf localhost:8080/api/health
+          # Banff townsite: two points on streets, so a route must exist
+          BODY='{"pts":[[51.1784,-115.5708],[51.1720,-115.5650]]}'
+          for i in $(seq 1 120); do
+            code=$(curl -s -o /tmp/r.json -w '%{http_code}' -X POST -H 'Content-Type: application/json' -d "$BODY" localhost:8080/api/route)
+            echo "try $i: HTTP $code $(head -c 200 /tmp/r.json)"
+            [ "$code" = 200 ] && break
+            [ "$code" = 202 ] || { docker logs tt | tail -30; exit 1; }
+            sleep 5
+          done
+          python3 - <<'PY'
+          import json
+          d=json.load(open('/tmp/r.json'))
+          pts=d['pts']; print(len(pts), 'points,', d['dist'], 'm')
+          assert len(pts) > 5 and 300 < d['dist'] < 5000, 'route looks wrong'
+          assert sum(1 for p in pts if p[2] is not None) > len(pts)//2, 'no elevations'
+          PY
+          code=$(curl -s -o /tmp/e.json -w '%{http_code}' -X POST -d '{"pts":[[51.40,-116.80],[51.41,-116.79]]}' localhost:8080/api/route); echo "far from trails: $code $(cat /tmp/e.json)"
+          curl -s localhost:8080/api/route/status
+          docker logs tt | tail -15
+          docker rm -f tt
+      - name: Push the server image
+        run: |
+          docker tag trippin-test:latest ghcr.io/sleepovr/trippin-server:latest
+          docker tag trippin-test:latest ghcr.io/sleepovr/trippin-server:${{ steps.v.outputs.version }}
+          docker push ghcr.io/sleepovr/trippin-server:latest
+          docker push ghcr.io/sleepovr/trippin-server:${{ steps.v.outputs.version }}

@@ -1,7 +1,13 @@
-# Trippin' in the Trees v2.261107 (Android)
+# Trippin' in the Trees v2.261108 (Android)
 
 Plan multi-day hikes from your Suunto routes: campsites, daily distance, climbing and time,
 your own pace, and a PDF for your emergency contact.
+
+## 2.261108
+
+- **Route builder** (server only): Build route on the trip page or in My trips. Tap points on a topo map; each stretch follows OpenStreetMap trails (BRouter, `hiking-mountain` profile). Off trail joins with a straight line; Undo, Out and back, Fit, Clear. Distance and climb as you go; the draft is kept in `trailbuild`. Make it a trip opens it in the planner; Export GPX for the Suunto app.
+- Server: BRouter 1.7.10 and a Java runtime are bundled in the image (`server/routing.js`). BRouter starts on the first route request on 127.0.0.1:17777. Map tiles (5°×5° `.rd5` files from brouter.de) download to `/data/brouter/segments4` on first use in an area, refresh after 60 days. `POST /api/route {pts:[[lat,lon],...]}` → 200 route / 202 downloading / 422 no trail near the point (snap limit 600 m). `GET /api/route/status`.
+- Build: the server image is tested before it's pushed: a real Banff route on a freshly downloaded tile.
 
 ## 2.261107
 
@@ -167,5 +173,5 @@ Map data © OpenStreetMap contributors, SRTM; map style © OpenTopoMap (CC-BY-SA
 ## Updating the planner
 
 The whole planner is one file: `app/src/main/assets/index.html`. Replace it and press Run again.
-Version is set in `app/build.gradle` (`versionName '2.261107'`, `versionCode 2261107`).
+Version is set in `app/build.gradle` (`versionName '2.261108'`, `versionCode 2261108`).
 Scheme: MAJOR.YYMMRR, release count restarts at 01 each month and with each new major version; versionCode = MAJOR × 1,000,000 + YYMMRR. The server image uses the same version.

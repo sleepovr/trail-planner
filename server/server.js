@@ -229,6 +229,12 @@ async function api(req, res, url) {
   const admin = () => { if (!ADMIN || email !== ADMIN) throw Object.assign(new Error('Only the server owner can do that'), { status: 403 }); };
   if (p === '/api/parks/lookup' && req.method === 'POST') { const b = JSON.parse(await readBody(req) || '{}'); return json(res, 200, PARKS.lookup(Array.isArray(b.pts) ? b.pts : [])); }
   if (p === '/api/parks/status') return json(res, 200, PARKS.status());
+  if (p === '/api/route' && req.method === 'POST') {
+    const b = JSON.parse(await readBody(req) || '{}');
+    try { const r = await ROUTING.route(b.pts); return json(res, r.pending ? 202 : 200, r); }
+    catch (e) { return json(res, e.status || 500, { error: e.message }); }
+  }
+  if (p === '/api/route/status') return json(res, 200, ROUTING.status());
   if (p === '/api/parks/rebuild' && req.method === 'POST') { admin(); return json(res, 200, PARKS.rebuild()); }
   if (p === '/api/park-numbers') return json(res, 200, CHECK.numbers());
   if (p === '/api/park-check') { admin(); return json(res, 200, CHECK.status()); }
@@ -307,4 +313,6 @@ try {
 }
 const PARKS = require('./parks.js')({ DATA, guardedGet, log });
 const CHECK = require('./parkcheck.js')({ DATA, guardedGet, log });
+const ROUTING = require('./routing.js')({ DATA, log, UA });
+for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => { ROUTING.stop(); process.exit(0); });
 server.listen(PORT, () => log(`Trippin' in the Trees server ${VERSION} on port ${PORT}; data in ${DATA}; ${CF_TEAM ? 'Cloudflare Access: ' + CF_TEAM : 'Cloudflare Access not set'}${LOCAL_USER ? '; home-network user: ' + LOCAL_USER : ''}`));
