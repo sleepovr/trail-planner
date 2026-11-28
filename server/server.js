@@ -223,7 +223,7 @@ async function campCell(i, j) {
         await fsp.mkdir(path.dirname(file), { recursive: true });
         await fsp.writeFile(file, JSON.stringify(out));
         return out;
-      } catch (e) { lastErr = e; }
+      } catch (e) { lastErr = new Error(host + ': ' + (e.message || e)); log('campsites:', lastErr.message); }
     }
     throw lastErr || new Error('no map server answered');
   })().finally(() => campInflight.delete(key)));
@@ -233,9 +233,10 @@ async function campsites(s, w, n, e) {
   const i0 = Math.floor(s / CAMP_CELL), i1 = Math.floor(n / CAMP_CELL), j0 = Math.floor(w / CAMP_CELL), j1 = Math.floor(e / CAMP_CELL);
   if ((i1 - i0 + 1) * (j1 - j0 + 1) > 16) throw Object.assign(new Error('Zoom in to see campsites'), { status: 400 });
   const cells = [];
-  for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) cells.push(campCell(i, j).catch(() => null));
+  const errors = [];
+  for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) cells.push(campCell(i, j).catch(e => { errors.push(e.message); return null; }));
   const got = await Promise.all(cells);
-  return { sites: got.flatMap(x => x || []), complete: got.every(Boolean) };
+  return { sites: got.flatMap(x => x || []), complete: got.every(Boolean), ...(errors.length ? { error: errors[0] } : {}) };
 }
 
 // ---------- Android app shipped in the image ----------
