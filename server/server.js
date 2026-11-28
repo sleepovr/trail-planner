@@ -17,6 +17,7 @@ const PUBLIC = process.env.PUBLIC_DIR || path.join(__dirname, 'public');
 const CF_TEAM = (process.env.CF_ACCESS_TEAM || '').replace(/^https?:\/\//, '').replace(/\/+$/, '');
 const CF_AUD = process.env.CF_ACCESS_AUD || '';
 const LOCAL_USER = (process.env.LOCAL_USER || '').trim().toLowerCase();
+const ADMIN = (process.env.ADMIN_EMAIL || LOCAL_USER).trim().toLowerCase();
 const CONTACT = process.env.CONTACT_EMAIL || '';
 const UA = `TrippinInTheTrees-server/${VERSION} (private hiking trip planner${CONTACT ? '; ' + CONTACT : ''})`;
 const MAX_BODY = 25 * 1024 * 1024;
@@ -213,12 +214,21 @@ async function api(req, res, url) {
   if (p === '/api/health') return json(res, 200, { ok: true, version: VERSION });
   const email = await whoIs(req);
   const dir = await ensureUser(email);
-  if (p === '/api/me') return json(res, 200, { email, version: VERSION });
+  if (p === '/api/me') return json(res, 200, { email, version: VERSION, admin: !!ADMIN && email === ADMIN });
+  const admin = () => { if (!ADMIN || email !== ADMIN) throw Object.assign(new Error('Only the server owner can do that'), { status: 403 }); };
+  if (p === '/api/parks/lookup' && req.method === 'POST') { const b = JSON.parse(await readBody(req) || '{}'); return json(res, 200, PARKS.lookup(Array.isArray(b.pts) ? b.pts : [])); }
+  if (p === '/api/parks/status') return json(res, 200, PARKS.status());
+  if (p === '/api/parks/rebuild' && req.method === 'POST') { admin(); return json(res, 200, PARKS.rebuild()); }
+  if (p === '/api/park-numbers') return json(res, 200, CHECK.numbers());
+  if (p === '/api/park-check') { admin(); return json(res, 200, CHECK.status()); }
+  if (p === '/api/park-check/run' && req.method === 'POST') { admin(); return json(res, 200, await CHECK.run()); }
+  if (p === '/api/park-check/decide' && req.method === 'POST') { admin(); const b = JSON.parse(await readBody(req) || '{}'); await CHECK.decide(b.key, b.action === 'approve' ? 'approve' : 'dismiss'); return json(res, 200, CHECK.status()); }
 
   if (p === '/api/trips' && req.method === 'GET') {
     const files = (await fsp.readdir(path.join(dir, 'trips'))).filter(f => f.endsWith('.json'));
     const out = [];
-    for (const f of files) { try { out.push(JSON.parse(await fsp.readFile(path.join(dir, 'trips', f), 'utf8'))); } catch (e) { } }
+    const tombs = url.searchParams.get('tombs') === '1';
+    for (const f of files) { try { const r = JSON.parse(await fsp.readFile(path.join(dir, 'trips', f), 'utf8')); if (tombs || !r.deleted) out.push(r); } catch (e) { } }
     return json(res, 200, out);
   }
   let m = /^\/api\/trips\/([^/]+)$/.exec(p);
@@ -232,7 +242,7 @@ async function api(req, res, url) {
       await writeAtomic(file, JSON.stringify(rec));
       return json(res, 200, { ok: true });
     }
-    if (req.method === 'DELETE') { await fsp.rm(file, { force: true }); return json(res, 200, { ok: true }); }
+    if (req.method === 'DELETE') { await writeAtomic(file, JSON.stringify({ id, deleted: true, updated: Date.now() })); return json(res, 200, { ok: true }); }
     if (req.method === 'GET') { try { return send(res, 200, await fsp.readFile(file)); } catch (e) { return json(res, 404, { error: 'not found' }); } }
   }
   if (p === '/api/pace') {
@@ -284,4 +294,6 @@ try {
   console.error(`\n*** Can't write to ${DATA} (${e.code || e.message}). The app runs as user ${uid}.\n*** On TrueNAS: Datasets > trippin > Permissions > Edit: owner user and group "apps" (568) with read, write and execute, then start the app again.\n`);
   process.exit(1);
 }
+const PARKS = require('./parks.js')({ DATA, guardedGet, log });
+const CHECK = require('./parkcheck.js')({ DATA, guardedGet, log });
 server.listen(PORT, () => log(`Trippin' in the Trees server ${VERSION} on port ${PORT}; data in ${DATA}; ${CF_TEAM ? 'Cloudflare Access: ' + CF_TEAM : 'Cloudflare Access not set'}${LOCAL_USER ? '; home-network user: ' + LOCAL_USER : ''}`));

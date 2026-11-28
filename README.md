@@ -1,7 +1,14 @@
-# Trippin' in the Trees v1.261106 (Android)
+# Trippin' in the Trees v2.261101 (Android)
 
 Plan multi-day hikes from your Suunto routes: campsites, daily distance, climbing and time,
 your own pace, and a PDF for your emergency contact.
+
+## Version 2 (2.261101)
+
+- Version 2: the self-hosted server. App and server share one version number, MAJOR.YYMMRR.
+- Android Sync: sign in to your server once from My trips (Cloudflare Access email code), then Sync now. Newer copy of each trip wins; deletions carry across; pace is sent to the server.
+- Server park boundaries for all of Canada (Canadian Protected and Conserved Areas Database: federal and provincial/territorial areas) and US National Park Service units, downloaded by the server and refreshed monthly. Used when the app's own BC/Alberta/national boundaries find nothing.
+- Monthly check of the Parks Canada emergency contacts page. Changes wait for the server owner (ADMIN_EMAIL, default LOCAL_USER) to approve; approved numbers reach phones on sync.
 
 ## 1.261106
 
@@ -127,5 +134,5 @@ Map data © OpenStreetMap contributors, SRTM; map style © OpenTopoMap (CC-BY-SA
 ## Updating the planner
 
 The whole planner is one file: `app/src/main/assets/index.html`. Replace it and press Run again.
-Version is set in `app/build.gradle` (`versionName '1.261106'`, `versionCode 1261106`).
-Scheme: MAJOR.YYMMRR, release count restarts at 01 each month; versionCode = MAJOR × 1,000,000 + YYMMRR.
+Version is set in `app/build.gradle` (`versionName '2.261101'`, `versionCode 2261101`).
+Scheme: MAJOR.YYMMRR, release count restarts at 01 each month and with each new major version; versionCode = MAJOR × 1,000,000 + YYMMRR. The server image uses the same version.

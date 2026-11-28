@@ -1,6 +1,7 @@
 package com.trailplanner.beta;
 
 import android.app.Activity;
+import android.app.Dialog;
 import android.content.ClipData;
 import android.content.ComponentName;
 import android.content.Intent;
@@ -9,6 +10,7 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.provider.OpenableColumns;
 import android.util.Base64;
+import android.webkit.CookieManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
@@ -21,6 +23,7 @@ import android.webkit.WebViewClient;
 import androidx.core.content.FileProvider;
 import androidx.webkit.WebViewAssetLoader;
 
+import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.ByteArrayInputStream;
@@ -30,6 +33,7 @@ import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
@@ -55,7 +59,7 @@ public class MainActivity extends Activity {
     private static final String HOME = "https://appassets.androidplatform.net/assets/index.html";
     private static final int PICK_FILE = 42;
     private static final int MAX_BYTES = 25 * 1024 * 1024;
-    private static final String UA = "TrailPlanner/1.261106 (Android; personal hiking trip planner)";
+    private static final String UA = "TrippinInTheTrees/2.261101 (Android; private hiking trip planner)";
     private static final Pattern TILE_PATH = Pattern.compile("^/tiles/(\\d{1,2})/(\\d{1,6})/(\\d{1,6})\\.png$");
     private static final long TILE_REFRESH_MS = 60L * 24 * 3600 * 1000; // re-check a cached tile after 60 days
     // OpenTopoMap is a volunteer-run server: never more than 2 downloads at once
@@ -339,7 +343,7 @@ public class MainActivity extends Activity {
     }
 
     private Fetched get(String start) throws IOException {
-        return get(start, "Mozilla/5.0 (Linux; Android) TrailPlanner/1.261106");
+        return get(start, "Mozilla/5.0 (Linux; Android) TrippinInTheTrees/2.261101");
     }
 
     private Fetched get(String start, String agent) throws IOException {
@@ -457,6 +461,85 @@ public class MainActivity extends Activity {
         });
     }
 
+    // ---------- your Trippin' in the Trees server (sync) ----------
+
+    /** Opens the server's sign-in (Cloudflare Access email code) in a full-screen window. */
+    void openSignIn(String base) {
+        final String root = base.replaceAll("/+$", "");
+        if (!root.startsWith("https://")) { error("Use the https:// address of your server."); return; }
+        final String me = root + "/api/me";
+        final Dialog d = new Dialog(this, android.R.style.Theme_DeviceDefault_Light_NoActionBar);
+        final WebView w = new WebView(this);
+        w.getSettings().setJavaScriptEnabled(true);
+        w.getSettings().setDomStorageEnabled(true);
+        CookieManager cm = CookieManager.getInstance();
+        cm.setAcceptCookie(true);
+        cm.setAcceptThirdPartyCookies(w, true);
+        final boolean[] done = {false};
+        w.setWebViewClient(new WebViewClient() {
+            @Override
+            public void onPageFinished(WebView v, String url) {
+                if (done[0] || url == null || !url.startsWith(me)) return;
+                v.evaluateJavascript("document.body?document.body.innerText:''", val -> {
+                    String txt = "";
+                    try { txt = new JSONArray("[" + val + "]").getString(0); } catch (Exception ignored) { }
+                    if (!done[0] && txt.contains("\"email\"")) {
+                        done[0] = true;
+                        CookieManager.getInstance().flush();
+                        js("window.__serverSignedIn&&window.__serverSignedIn(" + JSONObject.quote(txt) + ")");
+                        d.dismiss();
+                    }
+                });
+            }
+        });
+        d.setContentView(w);
+        d.setOnDismissListener(x -> w.destroy());
+        d.show();
+        w.loadUrl(me);
+    }
+
+    /** JSON requests to the server, sent with the sign-in cookie. "SIGNIN" means sign in again. */
+    void serverRequest(final String method, final String url, final String body, final String id) {
+        net.submit(() -> {
+            String text = null, err = null;
+            try {
+                if (url == null || !url.startsWith("https://")) throw new IOException("only https");
+                HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+                c.setInstanceFollowRedirects(false);
+                c.setConnectTimeout(10000);
+                c.setReadTimeout(60000);
+                c.setRequestMethod(method);
+                c.setRequestProperty("Accept", "application/json");
+                c.setRequestProperty("User-Agent", "TrippinInTheTrees-android/2.261101");
+                String ck = CookieManager.getInstance().getCookie(url);
+                if (ck != null) c.setRequestProperty("Cookie", ck);
+                if (body != null && !body.isEmpty()) {
+                    byte[] b = body.getBytes(StandardCharsets.UTF_8);
+                    c.setDoOutput(true);
+                    c.setRequestProperty("Content-Type", "application/json");
+                    c.setFixedLengthStreamingMode(b.length);
+                    try (OutputStream o = c.getOutputStream()) { o.write(b); }
+                }
+                int code = c.getResponseCode();
+                if ((code >= 300 && code < 400) || code == 401 || code == 403) { c.disconnect(); throw new IOException("SIGNIN"); }
+                InputStream in = code >= 400 ? c.getErrorStream() : c.getInputStream();
+                byte[] data = in == null ? new byte[0] : readAll(in);
+                c.disconnect();
+                String s = new String(data, StandardCharsets.UTF_8);
+                if (code >= 400) {
+                    String m = "HTTP " + code;
+                    try { m = new JSONObject(s).optString("error", m); } catch (Exception ignored) { }
+                    throw new IOException(m);
+                }
+                if (s.trim().startsWith("<")) throw new IOException("SIGNIN"); // the sign-in page instead of data
+                text = s;
+            } catch (Exception e) {
+                err = e.getMessage() == null ? "failed" : e.getMessage();
+            }
+            js("window.__nativeText&&window.__nativeText(" + JSONObject.quote(id) + "," + (text == null ? "null" : JSONObject.quote(text)) + "," + (err == null ? "null" : JSONObject.quote(err)) + ")");
+        });
+    }
+
     /** Methods the page can call as window.AndroidBridge.* */
     private class Bridge {
         @JavascriptInterface
@@ -505,6 +588,16 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void fetchUrl(String url) {
             MainActivity.this.fetchUrl(url);
+        }
+
+        @JavascriptInterface
+        public void serverSignIn(final String base) {
+            runOnUiThread(() -> openSignIn(base));
+        }
+
+        @JavascriptInterface
+        public void serverRequest(String method, String url, String body, String id) {
+            MainActivity.this.serverRequest(method, url, body, id);
         }
     }
 }
