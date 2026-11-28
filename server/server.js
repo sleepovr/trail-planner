@@ -24,6 +24,7 @@ const MAX_BODY = 25 * 1024 * 1024;
 const MAX_FETCH = 15 * 1024 * 1024;
 const TEXT_HOSTS = new Set(['overpass-api.de', 'overpass.kumi.systems', 'overpass.private.coffee', 'parks.canada.ca']);
 const TILE_REFRESH_MS = 60 * 24 * 3600 * 1000;
+const TILE_PARALLEL = +(process.env.TILE_PARALLEL || 6); // about what one browser asks OpenTopoMap for at once
 
 const log = (...a) => console.log(new Date().toISOString(), ...a);
 
@@ -161,7 +162,7 @@ async function fetchRoute(url) {
 
 // ---------- topo tiles (cached for everyone) ----------
 let tileBusy = 0; const tileWait = [];
-const tileSlot = () => new Promise(ok => { if (tileBusy < 2) { tileBusy++; ok(); } else tileWait.push(ok); });
+const tileSlot = () => new Promise(ok => { if (tileBusy < TILE_PARALLEL) { tileBusy++; ok(); } else tileWait.push(ok); });
 const tileDone = () => { const n = tileWait.shift(); if (n) n(); else tileBusy--; };
 const inflight = new Map();
 async function tile(z, x, y) {
@@ -169,7 +170,7 @@ async function tile(z, x, y) {
   let st = null; try { st = await fsp.stat(file); } catch (e) { }
   if (st && Date.now() - st.mtimeMs < TILE_REFRESH_MS) return fsp.readFile(file);
   const key = `${z}/${x}/${y}`;
-  if (!inflight.has(key)) inflight.set(key, (async () => {
+  const fetchIt = () => { if (!inflight.has(key)) inflight.set(key, (async () => {
     await tileSlot();
     try {
       const sub = 'abc'[(x + y) % 3];
@@ -179,8 +180,10 @@ async function tile(z, x, y) {
       await fsp.writeFile(file, r.body);
       return r.body;
     } finally { tileDone(); inflight.delete(key); }
-  })());
-  try { return await inflight.get(key); } catch (e) { if (st) return fsp.readFile(file); throw e; }
+  })()); return inflight.get(key); };
+  // An old copy is shown straight away and refreshed in the background.
+  if (st) { fetchIt().catch(() => { }); return fsp.readFile(file); }
+  return fetchIt();
 }
 
 // ---------- page ----------
@@ -193,6 +196,46 @@ function indexHtml() {
     page = raw.replace('</head>', inject + '</head>');
   }
   return page;
+}
+
+// ---------- campsites from OpenStreetMap (for the route builder) ----------
+// Cached per 0.25 degree cell for 30 days in /data/campsites.
+const CAMP_CELL = 0.25, CAMP_TTL = 30 * 864e5;
+const campInflight = new Map();
+async function campCell(i, j) {
+  const file = path.join(DATA, 'campsites', `${i}_${j}.json`);
+  try { const st = await fsp.stat(file); if (Date.now() - st.mtimeMs < CAMP_TTL) return JSON.parse(await fsp.readFile(file, 'utf8')); } catch (e) { }
+  const key = i + '_' + j;
+  if (!campInflight.has(key)) campInflight.set(key, (async () => {
+    const s = (i * CAMP_CELL).toFixed(4), w = (j * CAMP_CELL).toFixed(4), n = ((i + 1) * CAMP_CELL).toFixed(4), e = ((j + 1) * CAMP_CELL).toFixed(4);
+    const q = `[out:json][timeout:25];nwr["tourism"~"^(camp_site|camp_pitch|wilderness_hut|alpine_hut)$"](${s},${w},${n},${e});out center tags 400;`;
+    let lastErr;
+    for (const host of ['overpass-api.de', 'overpass.kumi.systems', 'overpass.private.coffee']) {
+      try {
+        const r = await guardedGet(`https://${host}/api/interpreter?data=${encodeURIComponent(q)}`, { hosts: TEXT_HOSTS, max: 4e6, accept: 'application/json' });
+        const j = JSON.parse(r.body.toString('utf8'));
+        const out = (j.elements || []).map(el => {
+          const t = el.tags || {}, lat = el.lat ?? el.center?.lat, lon = el.lon ?? el.center?.lon;
+          if (lat == null) return null;
+          const kind = t.tourism === 'camp_pitch' ? 'pitch' : /hut/.test(t.tourism) ? 'hut' : (t.backcountry === 'yes' || t.camp_site === 'basic' ? 'backcountry' : 'camp');
+          return { lat: +lat.toFixed(6), lon: +lon.toFixed(6), name: t.name || t.ref || '', kind, ref: t.ref || '', res: t.reservation || '' };
+        }).filter(Boolean);
+        await fsp.mkdir(path.dirname(file), { recursive: true });
+        await fsp.writeFile(file, JSON.stringify(out));
+        return out;
+      } catch (e) { lastErr = e; }
+    }
+    throw lastErr || new Error('no map server answered');
+  })().finally(() => campInflight.delete(key)));
+  return campInflight.get(key);
+}
+async function campsites(s, w, n, e) {
+  const i0 = Math.floor(s / CAMP_CELL), i1 = Math.floor(n / CAMP_CELL), j0 = Math.floor(w / CAMP_CELL), j1 = Math.floor(e / CAMP_CELL);
+  if ((i1 - i0 + 1) * (j1 - j0 + 1) > 16) throw Object.assign(new Error('Zoom in to see campsites'), { status: 400 });
+  const cells = [];
+  for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) cells.push(campCell(i, j).catch(() => null));
+  const got = await Promise.all(cells);
+  return { sites: got.flatMap(x => x || []), complete: got.every(Boolean) };
 }
 
 // ---------- Android app shipped in the image ----------
@@ -235,6 +278,11 @@ async function api(req, res, url) {
     catch (e) { return json(res, e.status || 500, { error: e.message }); }
   }
   if (p === '/api/route/status') return json(res, 200, ROUTING.status());
+  if (p === '/api/campsites') {
+    const q = url.searchParams, v = ['s', 'w', 'n', 'e'].map(k => +q.get(k));
+    if (v.some(x => !isFinite(x)) || v[0] > v[2] || v[1] > v[3]) return json(res, 400, { error: 'Send s, w, n, e' });
+    try { return json(res, 200, await campsites(...v)); } catch (e) { return json(res, e.status || 502, { error: e.message }); }
+  }
   if (p === '/api/parks/rebuild' && req.method === 'POST') { admin(); return json(res, 200, PARKS.rebuild()); }
   if (p === '/api/park-numbers') return json(res, 200, CHECK.numbers());
   if (p === '/api/park-check') { admin(); return json(res, 200, CHECK.status()); }

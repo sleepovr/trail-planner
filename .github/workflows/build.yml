@@ -113,6 +113,7 @@ jobs:
           PY
           code=$(curl -s -o /tmp/e.json -w '%{http_code}' -X POST -d '{"pts":[[51.40,-116.80],[51.41,-116.79]]}' localhost:8080/api/route); echo "far from trails: $code $(cat /tmp/e.json)"
           curl -s localhost:8080/api/route/status
+          echo; echo 'campsites near Floe Lake (informational):'; curl -s 'localhost:8080/api/campsites?s=51.0&w=-116.2&n=51.1&e=-116.1' | head -c 600; echo
           docker logs tt | tail -15
           docker rm -f tt
       - name: Push the server image
