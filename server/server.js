@@ -270,6 +270,8 @@ function campFetch(cells) { // cells all missing; one Overpass request per row o
   return p;
 }
 async function campsites(s, w, n, e) {
+  const local = OSM.campsites(s, w, n, e); // from the downloaded map data, when this area is covered
+  if (local) return { sites: local, complete: true, source: 'local', cells: localCells(s, w, n, e) };
   const i0 = Math.floor(s / CAMP_CELL), i1 = Math.floor(n / CAMP_CELL), j0 = Math.floor(w / CAMP_CELL), j1 = Math.floor(e / CAMP_CELL);
   if ((i1 - i0 + 1) * (j1 - j0 + 1) > 48) throw Object.assign(new Error('Zoom in to see campsites'), { status: 400 });
   const all = []; for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) all.push([i, j]);
@@ -280,6 +282,8 @@ async function campsites(s, w, n, e) {
   for (const c of all) { const r = await campCached(c[0], c[1]); if (r) { sites.push(...r); got.push(c[0] + '_' + c[1]); } }
   return { sites, cells: got, complete: got.length === all.length, ...(error ? { error } : {}) };
 }
+
+function localCells(s, w, n, e) { const out = []; for (let i = Math.floor(s / CAMP_CELL); i <= Math.floor(n / CAMP_CELL); i++) for (let j = Math.floor(w / CAMP_CELL); j <= Math.floor(e / CAMP_CELL); j++) out.push(i + '_' + j); return out; }
 
 // ---------- Android app shipped in the image ----------
 const APK_DIR = process.env.APK_DIR || path.join(__dirname, 'apk');
@@ -322,8 +326,14 @@ async function api(req, res, url) {
   }
   if (p === '/api/route/status') return json(res, 200, ROUTING.status());
   if (p === '/api/tiles/status') return json(res, 200, { parallel: TILE_PARALLEL, downloading: tileBusy, waiting: tileWait.length, requested: TSTAT.served, downloaded: TSTAT.fetched, failed: TSTAT.failed, recent_failures: TSTAT.recent });
+  if (p === '/api/search') {
+    const q = url.searchParams, text = (q.get('q') || '').slice(0, 80);
+    if (!OSM.ready()) return json(res, 200, { results: [], note: 'The map data for search is still downloading to your server. Try again in a few minutes.' });
+    return json(res, 200, { results: OSM.search(text, parseFloat(q.get('lat')), parseFloat(q.get('lon'))) });
+  }
+  if (p === '/api/osm/status') return json(res, 200, OSM.status());
   if (p === '/api/campsites') {
-    const q = url.searchParams, v = ['s', 'w', 'n', 'e'].map(k => +q.get(k));
+    const q = url.searchParams, v = ['s', 'w', 'n', 'e'].map(k => parseFloat(q.get(k)));
     if (v.some(x => !isFinite(x)) || v[0] > v[2] || v[1] > v[3]) return json(res, 400, { error: 'Send s, w, n, e' });
     try { return json(res, 200, await campsites(...v)); } catch (e) { return json(res, e.status || 502, { error: e.message }); }
   }
@@ -406,5 +416,6 @@ try {
 const PARKS = require('./parks.js')({ DATA, guardedGet, log });
 const CHECK = require('./parkcheck.js')({ DATA, guardedGet, log });
 const ROUTING = require('./routing.js')({ DATA, log, UA });
+const OSM = require('./osm.js')({ DATA, log, UA });
 for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => { ROUTING.stop(); process.exit(0); });
 server.listen(PORT, () => log(`Trippin' in the Trees server ${VERSION} on port ${PORT}; data in ${DATA}; ${CF_TEAM ? 'Cloudflare Access: ' + CF_TEAM : 'Cloudflare Access not set'}${LOCAL_USER ? '; home-network user: ' + LOCAL_USER : ''}`));

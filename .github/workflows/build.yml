@@ -92,7 +92,7 @@ jobs:
       - name: Test trail routing (real BRouter, real map tile)
         run: |
           mkdir -p /tmp/td && sudo chown 568:568 /tmp/td
-          docker run -d --name tt -u 568:568 -p 8080:8080 -e LOCAL_USER=ci@example.com -v /tmp/td:/data trippin-test:latest
+          docker run -d --name tt -u 568:568 -p 8080:8080 -e LOCAL_USER=ci@example.com -e OSM_REGIONS=north-america/canada/yukon -v /tmp/td:/data trippin-test:latest
           for i in $(seq 1 30); do curl -sf localhost:8080/api/health >/dev/null && break; sleep 2; done
           curl -sf localhost:8080/api/health
           # Banff townsite: two points on streets, so a route must exist
@@ -113,6 +113,18 @@ jobs:
           PY
           code=$(curl -s -o /tmp/e.json -w '%{http_code}' -X POST -d '{"pts":[[51.40,-116.80],[51.41,-116.79]]}' localhost:8080/api/route); echo "far from trails: $code $(cat /tmp/e.json)"
           curl -s localhost:8080/api/route/status
+          echo; echo 'local map data (Yukon extract from Geofabrik): download, index, search'
+          for i in $(seq 1 120); do
+            st=$(curl -s localhost:8080/api/osm/status); echo "$st" | head -c 300; echo
+            echo "$st" | grep -q '"state":"ready"' && break
+            echo "$st" | grep -q '"state":"failed"' && { docker logs tt | tail -30; exit 1; }
+            sleep 10
+          done
+          echo "$st" | grep -q '"state":"ready"' || { echo 'map data never became ready'; docker logs tt | tail -30; exit 1; }
+          curl -s 'localhost:8080/api/search?q=whitehorse&lat=60.7&lon=-135.05' | tee /tmp/s.json | head -c 600; echo
+          grep -qi '"name":"Whitehorse"' /tmp/s.json || { echo 'search did not find Whitehorse'; exit 1; }
+          curl -s 'localhost:8080/api/search?q=campground&lat=60.7&lon=-135.05' | head -c 400; echo
+          curl -s 'localhost:8080/api/campsites?s=60.5&w=-135.5&n=60.9&e=-134.8' | head -c 400; echo
           echo; echo 'campsites near Floe Lake (informational):'; curl -s 'localhost:8080/api/campsites?s=51.0&w=-116.2&n=51.1&e=-116.1' | head -c 600; echo
           docker logs tt | tail -15
           docker rm -f tt

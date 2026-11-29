@@ -1,7 +1,16 @@
-# Trippin' in the Trees v2.261116 (Android)
+# Trippin' in the Trees v2.261117 (Android)
 
 Plan multi-day hikes from your Suunto routes: campsites, daily distance, climbing and time,
 your own pace, and a PDF for your emergency contact.
+
+## 2.261117
+
+- **Map data on the server:** downloads OpenStreetMap extracts from Geofabrik (default BC and Alberta; `OSM_REGIONS` to change), indexes them in a worker thread with a small built-in PBF reader (`server/osmpbf.js`, `server/osm.js`), keeps only the index (`/data/osm/*.json`), refreshes monthly. Campsites inside these regions come from it (no Overpass); elsewhere Overpass is still used. `/api/osm/status`.
+- **Search in the route builder:** trailheads, campsites, huts, lakes, peaks, passes, waterfalls, viewpoints, glaciers and towns by name, nearest the map first (`/api/search?q&lat&lon`). Tap to go there; **Start here** when the route is empty; **Night here** for campsites and huts.
+- **App updates through Chrome:** Update opens the download in the browser (`openExternal`); the app no longer has the install-packages permission or its own installer (Play Protect flagged it).
+- Builder **Discard** goes to the trip page.
+- `/api/campsites` ignores stray characters after the numbers.
+- Build test: downloads and indexes the Yukon extract and searches it.
 
 ## 2.261116
 
@@ -211,5 +220,5 @@ Map data © OpenStreetMap contributors, SRTM; map style © OpenTopoMap (CC-BY-SA
 ## Updating the planner
 
 The whole planner is one file: `app/src/main/assets/index.html`. Replace it and press Run again.
-Version is set in `app/build.gradle` (`versionName '2.261116'`, `versionCode 2261116`).
+Version is set in `app/build.gradle` (`versionName '2.261117'`, `versionCode 2261117`).
 Scheme: MAJOR.YYMMRR, release count restarts at 01 each month and with each new major version; versionCode = MAJOR × 1,000,000 + YYMMRR. The server image uses the same version.
