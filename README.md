@@ -1,7 +1,11 @@
-# Trippin' in the Trees v2.261114 (Android)
+# Trippin' in the Trees v2.261115 (Android)
 
 Plan multi-day hikes from your Suunto routes: campsites, daily distance, climbing and time,
 your own pace, and a PDF for your emergency contact.
+
+## 2.261115
+
+- Campsites: an Overpass answer that timed out (HTTP 200 with a `remark`) is no longer saved as "no campsites here"; queries go one row of cells at a time (smaller, faster); empty cells are rechecked after 3 days; the cache moved to /data/campsites/v2 so earlier bad results are dropped.
 
 ## 2.261114
 
@@ -203,5 +207,5 @@ Map data © OpenStreetMap contributors, SRTM; map style © OpenTopoMap (CC-BY-SA
 ## Updating the planner
 
 The whole planner is one file: `app/src/main/assets/index.html`. Replace it and press Run again.
-Version is set in `app/build.gradle` (`versionName '2.261114'`, `versionCode 2261114`).
+Version is set in `app/build.gradle` (`versionName '2.261115'`, `versionCode 2261115`).
 Scheme: MAJOR.YYMMRR, release count restarts at 01 each month and with each new major version; versionCode = MAJOR × 1,000,000 + YYMMRR. The server image uses the same version.

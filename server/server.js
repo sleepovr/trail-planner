@@ -212,11 +212,11 @@ function indexHtml() {
 // Cached per 0.25 degree cell for 30 days in /data/campsites. Missing cells are fetched
 // together in ONE Overpass request (Overpass allows only a couple of requests at a time
 // per address; many parallel requests made some cells fail and their campsites go missing).
-const CAMP_CELL = 0.25, CAMP_TTL = 30 * 864e5, CAMP_TAGS = '^(camp_site|camp_pitch|wilderness_hut|alpine_hut)$';
+const CAMP_CELL = 0.25, CAMP_TTL = 30 * 864e5, CAMP_TTL_EMPTY = 3 * 864e5, CAMP_TAGS = '^(camp_site|camp_pitch|wilderness_hut|alpine_hut)$';
 let campQueue = Promise.resolve();
-const campFile = (i, j) => path.join(DATA, 'campsites', `${i}_${j}.json`);
+const campFile = (i, j) => path.join(DATA, 'campsites', 'v2', `${i}_${j}.json`); // v2: earlier caches could hold empty results from timed-out queries
 async function campCached(i, j) {
-  try { const f = campFile(i, j), st = await fsp.stat(f); if (Date.now() - st.mtimeMs < CAMP_TTL) return JSON.parse(await fsp.readFile(f, 'utf8')); } catch (e) { }
+  try { const f = campFile(i, j), st = await fsp.stat(f), rows = JSON.parse(await fsp.readFile(f, 'utf8')); if (Date.now() - st.mtimeMs < (rows.length ? CAMP_TTL : CAMP_TTL_EMPTY)) return rows; } catch (e) { }
   return null;
 }
 function campRow(el) {
@@ -228,22 +228,34 @@ function campRow(el) {
 async function overpass(q) {
   let lastErr;
   for (const host of ['overpass-api.de', 'overpass.kumi.systems', 'overpass.private.coffee']) {
-    try { const r = await guardedGet(`https://${host}/api/interpreter?data=${encodeURIComponent(q)}`, { hosts: TEXT_HOSTS, max: 12e6, accept: 'application/json' }); return JSON.parse(r.body.toString('utf8')); }
+    try {
+      const r = await guardedGet(`https://${host}/api/interpreter?data=${encodeURIComponent(q)}`, { hosts: TEXT_HOSTS, max: 12e6, accept: 'application/json' });
+      const j = JSON.parse(r.body.toString('utf8'));
+      // Overpass answers 200 with a 'remark' when the query timed out or ran out of memory: the list is incomplete, don't keep it.
+      if (j.remark && /error|timed out|timeout|out of memory/i.test(j.remark)) throw new Error('incomplete answer: ' + j.remark.slice(0, 120));
+      return j;
+    }
     catch (e) { lastErr = new Error(host + ': ' + (e.message || e)); log('campsites:', lastErr.message); }
   }
   throw lastErr || new Error('no map server answered');
 }
-function campFetch(cells) { // cells: [[i,j],...] all missing; one request, queued so only one runs at a time
+function campFetch(cells) { // cells all missing; one Overpass request per row of cells, one request at a time
   const run = async () => {
     const still = []; for (const c of cells) if (!(await campCached(c[0], c[1]))) still.push(c);
-    if (!still.length) return;
-    const i0 = Math.min(...still.map(c => c[0])), i1 = Math.max(...still.map(c => c[0])), j0 = Math.min(...still.map(c => c[1])), j1 = Math.max(...still.map(c => c[1]));
-    const bb = `${(i0 * CAMP_CELL).toFixed(4)},${(j0 * CAMP_CELL).toFixed(4)},${((i1 + 1) * CAMP_CELL).toFixed(4)},${((j1 + 1) * CAMP_CELL).toFixed(4)}`;
-    const j = await overpass(`[out:json][timeout:60];(nwr["tourism"~"${CAMP_TAGS}"](${bb});nwr["amenity"="shelter"]["shelter_type"~"^(basic_hut|lean_to)$"](${bb}););out center tags 2000;`);
-    const by = new Map(still.map(c => [c[0] + '_' + c[1], []]));
-    for (const el of j.elements || []) { const r = campRow(el); if (!r) continue; const k = Math.floor(r.lat / CAMP_CELL) + '_' + Math.floor(r.lon / CAMP_CELL); if (by.has(k)) by.get(k).push(r); }
-    await fsp.mkdir(path.join(DATA, 'campsites'), { recursive: true });
-    for (const [k, rows] of by) { const [a, b] = k.split('_').map(Number); await fsp.writeFile(campFile(a, b), JSON.stringify(rows)); }
+    const rows = new Map(); for (const c of still) { if (!rows.has(c[0])) rows.set(c[0], []); rows.get(c[0]).push(c[1]); }
+    let err = null;
+    for (const [i, js] of rows) {
+      const j0 = Math.min(...js), j1 = Math.max(...js);
+      const bb = `${(i * CAMP_CELL).toFixed(4)},${(j0 * CAMP_CELL).toFixed(4)},${((i + 1) * CAMP_CELL).toFixed(4)},${((j1 + 1) * CAMP_CELL).toFixed(4)}`;
+      try {
+        const j = await overpass(`[out:json][timeout:40];(nwr["tourism"~"${CAMP_TAGS}"](${bb});nwr["amenity"="shelter"]["shelter_type"~"^(basic_hut|lean_to)$"](${bb}););out center tags 2000;`);
+        const by = new Map(js.map(jj => [jj, []]));
+        for (const el of j.elements || []) { const r = campRow(el); if (!r) continue; const jj = Math.floor(r.lon / CAMP_CELL); if (Math.floor(r.lat / CAMP_CELL) === i && by.has(jj)) by.get(jj).push(r); }
+        await fsp.mkdir(path.dirname(campFile(0, 0)), { recursive: true });
+        for (const [jj, list] of by) await fsp.writeFile(campFile(i, jj), JSON.stringify(list));
+      } catch (e) { err = e; }
+    }
+    if (err) throw err;
   };
   const p = campQueue.then(run, run);
   campQueue = p.catch(() => { });
