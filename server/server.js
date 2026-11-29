@@ -209,44 +209,56 @@ function indexHtml() {
 }
 
 // ---------- campsites from OpenStreetMap (for the route builder) ----------
-// Cached per 0.25 degree cell for 30 days in /data/campsites.
-const CAMP_CELL = 0.25, CAMP_TTL = 30 * 864e5;
-const campInflight = new Map();
-async function campCell(i, j) {
-  const file = path.join(DATA, 'campsites', `${i}_${j}.json`);
-  try { const st = await fsp.stat(file); if (Date.now() - st.mtimeMs < CAMP_TTL) return JSON.parse(await fsp.readFile(file, 'utf8')); } catch (e) { }
-  const key = i + '_' + j;
-  if (!campInflight.has(key)) campInflight.set(key, (async () => {
-    const s = (i * CAMP_CELL).toFixed(4), w = (j * CAMP_CELL).toFixed(4), n = ((i + 1) * CAMP_CELL).toFixed(4), e = ((j + 1) * CAMP_CELL).toFixed(4);
-    const q = `[out:json][timeout:25];nwr["tourism"~"^(camp_site|camp_pitch|wilderness_hut|alpine_hut)$"](${s},${w},${n},${e});out center tags 400;`;
-    let lastErr;
-    for (const host of ['overpass-api.de', 'overpass.kumi.systems', 'overpass.private.coffee']) {
-      try {
-        const r = await guardedGet(`https://${host}/api/interpreter?data=${encodeURIComponent(q)}`, { hosts: TEXT_HOSTS, max: 4e6, accept: 'application/json' });
-        const j = JSON.parse(r.body.toString('utf8'));
-        const out = (j.elements || []).map(el => {
-          const t = el.tags || {}, lat = el.lat ?? el.center?.lat, lon = el.lon ?? el.center?.lon;
-          if (lat == null) return null;
-          const kind = t.tourism === 'camp_pitch' ? 'pitch' : /hut/.test(t.tourism) ? 'hut' : (t.backcountry === 'yes' || t.camp_site === 'basic' ? 'backcountry' : 'camp');
-          return { lat: +lat.toFixed(6), lon: +lon.toFixed(6), name: t.name || t.ref || '', kind, ref: t.ref || '', res: t.reservation || '' };
-        }).filter(Boolean);
-        await fsp.mkdir(path.dirname(file), { recursive: true });
-        await fsp.writeFile(file, JSON.stringify(out));
-        return out;
-      } catch (e) { lastErr = new Error(host + ': ' + (e.message || e)); log('campsites:', lastErr.message); }
-    }
-    throw lastErr || new Error('no map server answered');
-  })().finally(() => campInflight.delete(key)));
-  return campInflight.get(key);
+// Cached per 0.25 degree cell for 30 days in /data/campsites. Missing cells are fetched
+// together in ONE Overpass request (Overpass allows only a couple of requests at a time
+// per address; many parallel requests made some cells fail and their campsites go missing).
+const CAMP_CELL = 0.25, CAMP_TTL = 30 * 864e5, CAMP_TAGS = '^(camp_site|camp_pitch|wilderness_hut|alpine_hut)$';
+let campQueue = Promise.resolve();
+const campFile = (i, j) => path.join(DATA, 'campsites', `${i}_${j}.json`);
+async function campCached(i, j) {
+  try { const f = campFile(i, j), st = await fsp.stat(f); if (Date.now() - st.mtimeMs < CAMP_TTL) return JSON.parse(await fsp.readFile(f, 'utf8')); } catch (e) { }
+  return null;
+}
+function campRow(el) {
+  const t = el.tags || {}, lat = el.lat ?? el.center?.lat, lon = el.lon ?? el.center?.lon;
+  if (lat == null) return null;
+  const kind = t.tourism === 'camp_pitch' ? 'pitch' : /hut/.test(t.tourism || '') || t.amenity === 'shelter' ? 'hut' : (t.backcountry === 'yes' || t.camp_site === 'basic' ? 'backcountry' : 'camp');
+  return { lat: +lat.toFixed(6), lon: +lon.toFixed(6), name: t.name || t.ref || '', kind, ref: t.ref || '', res: t.reservation || '' };
+}
+async function overpass(q) {
+  let lastErr;
+  for (const host of ['overpass-api.de', 'overpass.kumi.systems', 'overpass.private.coffee']) {
+    try { const r = await guardedGet(`https://${host}/api/interpreter?data=${encodeURIComponent(q)}`, { hosts: TEXT_HOSTS, max: 12e6, accept: 'application/json' }); return JSON.parse(r.body.toString('utf8')); }
+    catch (e) { lastErr = new Error(host + ': ' + (e.message || e)); log('campsites:', lastErr.message); }
+  }
+  throw lastErr || new Error('no map server answered');
+}
+function campFetch(cells) { // cells: [[i,j],...] all missing; one request, queued so only one runs at a time
+  const run = async () => {
+    const still = []; for (const c of cells) if (!(await campCached(c[0], c[1]))) still.push(c);
+    if (!still.length) return;
+    const i0 = Math.min(...still.map(c => c[0])), i1 = Math.max(...still.map(c => c[0])), j0 = Math.min(...still.map(c => c[1])), j1 = Math.max(...still.map(c => c[1]));
+    const bb = `${(i0 * CAMP_CELL).toFixed(4)},${(j0 * CAMP_CELL).toFixed(4)},${((i1 + 1) * CAMP_CELL).toFixed(4)},${((j1 + 1) * CAMP_CELL).toFixed(4)}`;
+    const j = await overpass(`[out:json][timeout:60];(nwr["tourism"~"${CAMP_TAGS}"](${bb});nwr["amenity"="shelter"]["shelter_type"~"^(basic_hut|lean_to)$"](${bb}););out center tags 2000;`);
+    const by = new Map(still.map(c => [c[0] + '_' + c[1], []]));
+    for (const el of j.elements || []) { const r = campRow(el); if (!r) continue; const k = Math.floor(r.lat / CAMP_CELL) + '_' + Math.floor(r.lon / CAMP_CELL); if (by.has(k)) by.get(k).push(r); }
+    await fsp.mkdir(path.join(DATA, 'campsites'), { recursive: true });
+    for (const [k, rows] of by) { const [a, b] = k.split('_').map(Number); await fsp.writeFile(campFile(a, b), JSON.stringify(rows)); }
+  };
+  const p = campQueue.then(run, run);
+  campQueue = p.catch(() => { });
+  return p;
 }
 async function campsites(s, w, n, e) {
   const i0 = Math.floor(s / CAMP_CELL), i1 = Math.floor(n / CAMP_CELL), j0 = Math.floor(w / CAMP_CELL), j1 = Math.floor(e / CAMP_CELL);
-  if ((i1 - i0 + 1) * (j1 - j0 + 1) > 16) throw Object.assign(new Error('Zoom in to see campsites'), { status: 400 });
-  const cells = [];
-  const errors = [];
-  for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) cells.push(campCell(i, j).catch(e => { errors.push(e.message); return null; }));
-  const got = await Promise.all(cells);
-  return { sites: got.flatMap(x => x || []), complete: got.every(Boolean), ...(errors.length ? { error: errors[0] } : {}) };
+  if ((i1 - i0 + 1) * (j1 - j0 + 1) > 48) throw Object.assign(new Error('Zoom in to see campsites'), { status: 400 });
+  const all = []; for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) all.push([i, j]);
+  let error = null;
+  const miss = []; for (const c of all) if (!(await campCached(c[0], c[1]))) miss.push(c);
+  if (miss.length) { try { await campFetch(miss); } catch (e) { error = e.message; } }
+  const sites = [], got = [];
+  for (const c of all) { const r = await campCached(c[0], c[1]); if (r) { sites.push(...r); got.push(c[0] + '_' + c[1]); } }
+  return { sites, cells: got, complete: got.length === all.length, ...(error ? { error } : {}) };
 }
 
 // ---------- Android app shipped in the image ----------
