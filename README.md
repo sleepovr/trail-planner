@@ -1,7 +1,11 @@
-# Trippin' in the Trees v2.261115 (Android)
+# Trippin' in the Trees v2.261116 (Android)
 
 Plan multi-day hikes from your Suunto routes: campsites, daily distance, climbing and time,
 your own pace, and a PDF for your emergency contact.
+
+## 2.261116
+
+- Campsites: when overpass-api.de says it's busy (429/503/504, timeout or an incomplete answer) the server waits and asks it again (after 4 s, then 10 s) before trying the backup servers. The builder's "could not be loaded" message now shows the reason.
 
 ## 2.261115
 
@@ -207,5 +211,5 @@ Map data © OpenStreetMap contributors, SRTM; map style © OpenTopoMap (CC-BY-SA
 ## Updating the planner
 
 The whole planner is one file: `app/src/main/assets/index.html`. Replace it and press Run again.
-Version is set in `app/build.gradle` (`versionName '2.261115'`, `versionCode 2261115`).
+Version is set in `app/build.gradle` (`versionName '2.261116'`, `versionCode 2261116`).
 Scheme: MAJOR.YYMMRR, release count restarts at 01 each month and with each new major version; versionCode = MAJOR × 1,000,000 + YYMMRR. The server image uses the same version.

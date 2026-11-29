@@ -226,16 +226,24 @@ function campRow(el) {
   return { lat: +lat.toFixed(6), lon: +lon.toFixed(6), name: t.name || t.ref || '', kind, ref: t.ref || '', res: t.reservation || '' };
 }
 async function overpass(q) {
+  // overpass-api.de gives each address a couple of slots; when they're busy it answers 429 (or 504 under load).
+  // Wait and ask it again before trying the smaller backup servers.
   let lastErr;
-  for (const host of ['overpass-api.de', 'overpass.kumi.systems', 'overpass.private.coffee']) {
+  const tries = [['overpass-api.de', 0], ['overpass-api.de', 4000], ['overpass-api.de', 10000], ['overpass.kumi.systems', 0], ['overpass.private.coffee', 0]];
+  let skipMain = false;
+  for (const [host, wait] of tries) {
+    if (host === 'overpass-api.de' && skipMain) continue;
+    if (wait) await new Promise(r => setTimeout(r, wait));
     try {
       const r = await guardedGet(`https://${host}/api/interpreter?data=${encodeURIComponent(q)}`, { hosts: TEXT_HOSTS, max: 12e6, accept: 'application/json' });
       const j = JSON.parse(r.body.toString('utf8'));
       // Overpass answers 200 with a 'remark' when the query timed out or ran out of memory: the list is incomplete, don't keep it.
       if (j.remark && /error|timed out|timeout|out of memory/i.test(j.remark)) throw new Error('incomplete answer: ' + j.remark.slice(0, 120));
       return j;
+    } catch (e) {
+      lastErr = new Error(host + ': ' + (e.message || e)); log('campsites:', lastErr.message);
+      if (host === 'overpass-api.de' && !/HTTP (429|503|504)|timed out|incomplete/.test(String(e.message))) skipMain = true; // not a busy signal: go straight to the backups
     }
-    catch (e) { lastErr = new Error(host + ': ' + (e.message || e)); log('campsites:', lastErr.message); }
   }
   throw lastErr || new Error('no map server answered');
 }
