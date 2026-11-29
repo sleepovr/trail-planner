@@ -1,7 +1,13 @@
-# Trippin' in the Trees v2.261113 (Android)
+# Trippin' in the Trees v2.261114 (Android)
 
 Plan multi-day hikes from your Suunto routes: campsites, daily distance, climbing and time,
 your own pace, and a PDF for your emergency contact.
+
+## 2.261114
+
+- **Export GPX for Suunto** on the Plan tab: the trip's whole route with each night as a campsite waypoint (name and site code from Nights) and named points of interest.
+- Route builder: **Discard** (tap twice when there's a route) clears the draft and leaves the builder.
+- Route tab: a note under Nights that the names can be changed and are used in the PDFs and GPX.
 
 ## 2.261113
 
@@ -197,5 +203,5 @@ Map data © OpenStreetMap contributors, SRTM; map style © OpenTopoMap (CC-BY-SA
 ## Updating the planner
 
 The whole planner is one file: `app/src/main/assets/index.html`. Replace it and press Run again.
-Version is set in `app/build.gradle` (`versionName '2.261113'`, `versionCode 2261113`).
+Version is set in `app/build.gradle` (`versionName '2.261114'`, `versionCode 2261114`).
 Scheme: MAJOR.YYMMRR, release count restarts at 01 each month and with each new major version; versionCode = MAJOR × 1,000,000 + YYMMRR. The server image uses the same version.
