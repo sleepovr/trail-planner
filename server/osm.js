@@ -20,7 +20,7 @@ if (!isMainThread) { // ---- indexing worker ----
 module.exports = function osm({ DATA, log, UA }) {
   const DIR = path.join(DATA, 'osm');
   const BASE = (process.env.OSM_EXTRACT_URL || 'https://download.geofabrik.de').replace(/\/+$/, '');
-  const REGIONS = (process.env.OSM_REGIONS || 'north-america/canada/british-columbia,north-america/canada/alberta').split(',').map(s => s.trim()).filter(Boolean);
+  const REGIONS = (process.env.OSM_REGIONS || 'north-america/canada/british-columbia,north-america/canada/alberta,north-america/canada/saskatchewan,north-america/us/washington,north-america/us/idaho,north-america/us/montana').split(',').map(s => s.trim()).filter(Boolean);
   const REFRESH = +(process.env.OSM_REFRESH_DAYS || 30) * 864e5;
   const slug = r => r.split('/').pop();
   const st = {}; // region -> {state, got, total, items, built, error}
@@ -87,7 +87,9 @@ module.exports = function osm({ DATA, log, UA }) {
   async function cycle() { if (running) return; running = true; try { for (const r of REGIONS) await refresh(r); } finally { running = false; } }
   (async () => { for (const r of REGIONS) await load(r); rebuildViews(); setTimeout(cycle, 20e3); setInterval(cycle, 24 * 3600e3); })();
 
-  const covers = (s, w, n, e) => [...loaded.values()].some(d => d.bbox && s >= d.bbox[0] - 1e-9 && w >= d.bbox[1] - 1e-9 && n <= d.bbox[2] + 1e-9 && e <= d.bbox[3] + 1e-9);
+  // a view is covered when every point of a 5x5 grid over it lies inside some loaded region (so views across a border, e.g. Alberta/BC, still count)
+  const inAny = (la, lo) => [...loaded.values()].some(d => d.bbox && la >= d.bbox[0] - 1e-9 && lo >= d.bbox[1] - 1e-9 && la <= d.bbox[2] + 1e-9 && lo <= d.bbox[3] + 1e-9);
+  const covers = (s, w, n, e) => { for (let i = 0; i <= 4; i++) for (let j = 0; j <= 4; j++) if (!inAny(s + (n - s) * i / 4, w + (e - w) * j / 4)) return false; return loaded.size > 0; };
   function campsites(s, w, n, e) {
     if (!covers(s, w, n, e)) return null;
     const out = [];

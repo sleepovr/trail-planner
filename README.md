@@ -1,7 +1,15 @@
-# Trippin' in the Trees v2.261120 (Android)
+# Trippin' in the Trees v2.261121 (Android)
 
 Plan multi-day hikes from your Suunto routes: campsites, daily distance, climbing and time,
 your own pace, and a PDF for your emergency contact.
+
+## 2.261121
+- **Saved people and things:** each trip entry remembers which saved item it came from, so small edits (a new phone number, a typo) update that saved item instead of adding another. Duplicates already saved are merged. The Safety-tab pickers now always show once something is saved (they used to hide when everyone saved was already on the trip, and didn't refresh after removing someone).
+- **Me → Saved for your trips:** Edit button on each person, contact, vehicle and device.
+- **Vehicle in separate boxes:** make and model, colour, plate province or state, plate number, where it's parked. Old one-line vehicles move into make and model. Trips still carry a one-line `vehicle` for older app versions.
+- **Emergency PDF page 1:** who to call, a two-column summary (party, vehicle, contact | devices, dates and trailheads, gear), a row of Google Calendar / Outlook buttons that add the overdue time with who to call, then the map sized to the space left (280–470 pt). If it can't fit, the nights table fills page 1 and the map goes to the top of page 2 at full size. Full party and device details follow.
+- **Builder → trip:** when the route ends at a campsite, its name and site code become the night there if the trip becomes an out-and-back (the rest-day night copies it).
+- **Server map data:** Saskatchewan, Washington, Idaho and Montana added to the default regions; a view across a region border counts as covered.
 
 ## 2.261120
 
@@ -19,7 +27,7 @@ your own pace, and a PDF for your emergency contact.
 
 ## 2.261117
 
-- **Map data on the server:** downloads OpenStreetMap extracts from Geofabrik (default BC and Alberta; `OSM_REGIONS` to change), indexes them in a worker thread with a small built-in PBF reader (`server/osmpbf.js`, `server/osm.js`), keeps only the index (`/data/osm/*.json`), refreshes monthly. Campsites inside these regions come from it (no Overpass); elsewhere Overpass is still used. `/api/osm/status`.
+- **Map data on the server:** downloads OpenStreetMap extracts from Geofabrik (default BC, Alberta, Saskatchewan, Washington, Idaho and Montana; `OSM_REGIONS` to change), indexes them in a worker thread with a small built-in PBF reader (`server/osmpbf.js`, `server/osm.js`), keeps only the index (`/data/osm/*.json`), refreshes monthly. Campsites inside these regions come from it (no Overpass); elsewhere Overpass is still used. `/api/osm/status`.
 - **Search in the route builder:** trailheads, campsites, huts, lakes, peaks, passes, waterfalls, viewpoints, glaciers and towns by name, nearest the map first (`/api/search?q&lat&lon`). Tap to go there; **Start here** when the route is empty; **Night here** for campsites and huts.
 - **App updates through Chrome:** Update opens the download in the browser (`openExternal`); the app no longer has the install-packages permission or its own installer (Play Protect flagged it).
 - Builder **Discard** goes to the trip page.
@@ -234,5 +242,5 @@ Map data © OpenStreetMap contributors, SRTM; map style © OpenTopoMap (CC-BY-SA
 ## Updating the planner
 
 The whole planner is one file: `app/src/main/assets/index.html`. Replace it and press Run again.
-Version is set in `app/build.gradle` (`versionName '2.261120'`, `versionCode 2261120`).
+Version is set in `app/build.gradle` (`versionName '2.261121'`, `versionCode 2261121`).
 Scheme: MAJOR.YYMMRR, release count restarts at 01 each month and with each new major version; versionCode = MAJOR × 1,000,000 + YYMMRR. The server image uses the same version.
