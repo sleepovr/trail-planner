@@ -1,7 +1,13 @@
-# Trippin' in the Trees v2.261125 (Android)
+# Trippin' in the Trees v3.261101 (Android)
 
 Plan multi-day hikes from your Suunto routes: campsites, daily distance, climbing and time,
 your own pace, and a PDF for your emergency contact.
+
+## 3.261101 (version 3 begins)
+- **Gear closet** (Gear tab, signed in to a server): every item with category, weight (g/kg, or oz/lb when the app is set to miles), how many, worn-not-carried, used-up (fuel, toilet paper) and notes. Grouped by category with counts and weights, search, tap to edit, remove (tap twice).
+- **Import a list:** CSV with name/category/weight columns, or a gear sheet laid out with category rows and weights like "445 gr" (Stephen's Gear List Calculator downloaded as CSV). Worn and used-up are guessed from the names. Names already in the closet are skipped.
+- Server: `GET /api/gear`, `PUT/DELETE /api/gear/:id`, `POST /api/gear/import`, stored per user in `gear.json`, one item per id (no whole-list overwrites).
+- Next: the Pack tab picks from the closet for each trip and person.
 
 ## 2.261125
 - **Import** (was Import route): the one button for route files, shared trips and backups.
@@ -255,5 +261,5 @@ Map data © OpenStreetMap contributors, SRTM; map style © OpenTopoMap (CC-BY-SA
 ## Updating the planner
 
 The whole planner is one file: `app/src/main/assets/index.html`. Replace it and press Run again.
-Version is set in `app/build.gradle` (`versionName '2.261125'`, `versionCode 2261125`).
+Version is set in `app/build.gradle` (`versionName '3.261101'`, `versionCode 3261101`).
 Scheme: MAJOR.YYMMRR, release count restarts at 01 each month and with each new major version; versionCode = MAJOR × 1,000,000 + YYMMRR. The server image uses the same version.

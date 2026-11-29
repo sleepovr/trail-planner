@@ -302,6 +302,7 @@ async function readBody(req) {
   return Buffer.concat(chunks).toString('utf8');
 }
 const ID = /^[A-Za-z0-9_-]{1,64}$/;
+const gearLocks = new Map();
 
 async function api(req, res, url) {
   const p = url.pathname;
@@ -372,6 +373,36 @@ async function api(req, res, url) {
     }
     if (req.method === 'DELETE') { await writeAtomic(file, JSON.stringify({ id, deleted: true, updated: Date.now() })); return json(res, 200, { ok: true }); }
     if (req.method === 'GET') { try { return send(res, 200, await fsp.readFile(file)); } catch (e) { return json(res, 404, { error: 'not found' }); } }
+  }
+  // gear closet: one item per id, so a change on one device never overwrites other items
+  if (p === '/api/gear' || p.startsWith('/api/gear/')) {
+    const file = path.join(dir, 'gear.json');
+    const load = async () => { try { const g = JSON.parse(await fsp.readFile(file, 'utf8')); return g && g.items ? g : { items: {} }; } catch (e) { return { items: {} }; } };
+    const clean = (it, id) => {
+      const s = (v, n) => String(v == null ? '' : v).slice(0, n).trim();
+      const g = it.g === '' || it.g == null ? null : Math.round(Number(it.g));
+      return { id, name: s(it.name, 200), cat: s(it.cat, 60) || 'Other', g: Number.isFinite(g) && g >= 0 && g < 1e6 ? g : null, worn: !!it.worn, eat: !!it.eat, qty: Math.max(1, Math.min(99, parseInt(it.qty, 10) || 1)), notes: s(it.notes, 500), updated: Date.now() };
+    };
+    const lockKey = dir; const prev = gearLocks.get(lockKey) || Promise.resolve();
+    let release; const mine = new Promise(r => release = r); gearLocks.set(lockKey, prev.then(() => mine));
+    await prev;
+    try {
+      if (p === '/api/gear' && req.method === 'GET') return json(res, 200, Object.values((await load()).items).filter(i => !i.deleted));
+      if (p === '/api/gear/import' && req.method === 'POST') { // add many, skipping names already in the closet
+        const b = JSON.parse(await readBody(req)); if (!Array.isArray(b.items)) return json(res, 400, { error: 'items needed' });
+        const g = await load(); const have = new Set(Object.values(g.items).filter(i => !i.deleted).map(i => i.name.toLowerCase().replace(/\s+/g, ' ').trim()));
+        let added = 0, skipped = 0;
+        for (const it of b.items.slice(0, 2000)) { const c = clean(it, crypto.randomBytes(8).toString('hex')); const k = c.name.toLowerCase().replace(/\s+/g, ' '); if (!c.name || have.has(k)) { skipped++; continue; } have.add(k); g.items[c.id] = c; added++; }
+        await writeAtomic(file, JSON.stringify(g)); return json(res, 200, { added, skipped });
+      }
+      const m2 = /^\/api\/gear\/([^/]+)$/.exec(p);
+      if (m2) {
+        const id = decodeURIComponent(m2[1]); if (!ID.test(id)) return json(res, 400, { error: 'bad id' });
+        const g = await load();
+        if (req.method === 'PUT') { const it = clean(JSON.parse(await readBody(req)), id); if (!it.name) return json(res, 400, { error: 'Give the item a name' }); g.items[id] = it; await writeAtomic(file, JSON.stringify(g)); return json(res, 200, it); }
+        if (req.method === 'DELETE') { g.items[id] = { id, deleted: true, updated: Date.now() }; await writeAtomic(file, JSON.stringify(g)); return json(res, 200, { ok: true }); }
+      }
+    } finally { release(); }
   }
   if (p === '/api/book') { // saved people, contacts, vehicles and devices (one object per person, newer wins)
     const file = path.join(dir, 'book.json');
