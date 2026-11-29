@@ -364,6 +364,11 @@ async function api(req, res, url) {
     if (req.method === 'DELETE') { await writeAtomic(file, JSON.stringify({ id, deleted: true, updated: Date.now() })); return json(res, 200, { ok: true }); }
     if (req.method === 'GET') { try { return send(res, 200, await fsp.readFile(file)); } catch (e) { return json(res, 404, { error: 'not found' }); } }
   }
+  if (p === '/api/book') { // saved people, contacts, vehicles and devices (one object per person, newer wins)
+    const file = path.join(dir, 'book.json');
+    if (req.method === 'GET') { try { return send(res, 200, await fsp.readFile(file)); } catch (e) { return send(res, 200, 'null'); } }
+    if (req.method === 'PUT') { const body = await readBody(req); const b = JSON.parse(body); if (!b || typeof b !== 'object' || Array.isArray(b)) return json(res, 400, { error: 'bad book' }); await writeAtomic(file, body); return json(res, 200, { ok: true }); }
+  }
   if (p === '/api/pace') {
     const file = path.join(dir, 'pace.json');
     if (req.method === 'GET') { try { return send(res, 200, await fsp.readFile(file)); } catch (e) { return send(res, 200, 'null'); } }

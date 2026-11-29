@@ -1,7 +1,13 @@
-# Trippin' in the Trees v2.261117 (Android)
+# Trippin' in the Trees v2.261118 (Android)
 
 Plan multi-day hikes from your Suunto routes: campsites, daily distance, climbing and time,
 your own pace, and a PDF for your emergency contact.
+
+## 2.261118
+
+- **Saved people and things:** party members, emergency contacts, vehicles and comms devices are saved as you enter them (on leaving a field) into a per-person "book" (localStorage `trailbook`; server `/api/book`, synced newer-wins on Sync and on the server page). The Safety tab has pickers: Add a saved person / device, Pick a saved emergency contact / vehicle. Me → Saved for your trips lists and removes them. First run fills it from your existing trips.
+- **Route builder editing:** drag points to move them (adjacent stretches re-route); a **+** handle in the middle of each stretch inserts a point (tap or drag); tap a point to select it for **Remove point** / **Night here**. **Edit route in the builder** on the Route tab opens a trip's route (stored as `S.built` when made in the builder, otherwise rebuilt from the track split at the nights; trips with rest/day-hike days excluded). **Update this trip** replaces the route and nights and keeps everything else; **Make it a new trip** makes a copy.
+- **GPX by day** on the Plan tab: one GPX per hiking day with start and night/finish waypoints; tap a day, or **Save all days** (Android shares them together via `saveFiles`; the web page downloads them one after another).
 
 ## 2.261117
 
@@ -220,5 +226,5 @@ Map data © OpenStreetMap contributors, SRTM; map style © OpenTopoMap (CC-BY-SA
 ## Updating the planner
 
 The whole planner is one file: `app/src/main/assets/index.html`. Replace it and press Run again.
-Version is set in `app/build.gradle` (`versionName '2.261117'`, `versionCode 2261117`).
+Version is set in `app/build.gradle` (`versionName '2.261118'`, `versionCode 2261118`).
 Scheme: MAJOR.YYMMRR, release count restarts at 01 each month and with each new major version; versionCode = MAJOR × 1,000,000 + YYMMRR. The server image uses the same version.

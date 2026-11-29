@@ -60,7 +60,7 @@ public class MainActivity extends Activity {
     private static final String HOME = "https://appassets.androidplatform.net/assets/index.html";
     private static final int PICK_FILE = 42;
     private static final int MAX_BYTES = 25 * 1024 * 1024;
-    private static final String UA = "TrippinInTheTrees/2.261117 (Android; private hiking trip planner)";
+    private static final String UA = "TrippinInTheTrees/2.261118 (Android; private hiking trip planner)";
     private static final Pattern TILE_PATH = Pattern.compile("^/tiles/(\\d{1,2})/(\\d{1,6})/(\\d{1,6})\\.png$");
     private static final long TILE_REFRESH_MS = 60L * 24 * 3600 * 1000; // re-check a cached tile after 60 days
     // OpenTopoMap is a volunteer-run server: never more than 2 downloads at once
@@ -344,7 +344,7 @@ public class MainActivity extends Activity {
     }
 
     private Fetched get(String start) throws IOException {
-        return get(start, "Mozilla/5.0 (Linux; Android) TrippinInTheTrees/2.261117");
+        return get(start, "Mozilla/5.0 (Linux; Android) TrippinInTheTrees/2.261118");
     }
 
     private Fetched get(String start, String agent) throws IOException {
@@ -511,7 +511,7 @@ public class MainActivity extends Activity {
                 c.setReadTimeout(60000);
                 c.setRequestMethod(method);
                 c.setRequestProperty("Accept", "application/json");
-                c.setRequestProperty("User-Agent", "TrippinInTheTrees-android/2.261117");
+                c.setRequestProperty("User-Agent", "TrippinInTheTrees-android/2.261118");
                 String ck = CookieManager.getInstance().getCookie(url);
                 if (ck != null) c.setRequestProperty("Cookie", ck);
                 if (body != null && !body.isEmpty()) {
@@ -579,6 +579,39 @@ public class MainActivity extends Activity {
                 runOnUiThread(() -> startActivity(chooser));
             } catch (Exception e) {
                 error("Couldn't save the file: " + e.getMessage());
+            }
+        }
+
+        /** Several files in one share (e.g. a GPX for each day). files = JSON [{name, b64}] */
+        @JavascriptInterface
+        public void saveFiles(String json, String mime) {
+            try {
+                JSONArray arr = new JSONArray(json);
+                File dir = new File(getCacheDir(), "exports");
+                if (!dir.exists() && !dir.mkdirs()) throw new IOException("no storage");
+                ArrayList<Uri> uris = new ArrayList<>();
+                ClipData clip = null;
+                for (int i = 0; i < arr.length(); i++) {
+                    JSONObject o = arr.getJSONObject(i);
+                    String safe = o.getString("name").replaceAll("[^A-Za-z0-9._-]", "_");
+                    File file = new File(dir, safe);
+                    try (FileOutputStream out = new FileOutputStream(file)) { out.write(Base64.decode(o.getString("b64"), Base64.DEFAULT)); }
+                    Uri uri = FileProvider.getUriForFile(MainActivity.this, getPackageName() + ".files", file);
+                    uris.add(uri);
+                    if (clip == null) clip = ClipData.newRawUri(safe, uri); else clip.addItem(new ClipData.Item(uri));
+                }
+                if (uris.isEmpty()) return;
+                Intent send = new Intent(Intent.ACTION_SEND_MULTIPLE);
+                send.setType(mime == null || mime.isEmpty() ? "application/octet-stream" : mime);
+                send.putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris);
+                send.setClipData(clip);
+                send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                final Intent chooser = Intent.createChooser(send, "Send or save " + uris.size() + " files");
+                chooser.putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS,
+                        new ComponentName[]{new ComponentName(MainActivity.this, MainActivity.class)});
+                runOnUiThread(() -> startActivity(chooser));
+            } catch (Exception e) {
+                error("Couldn't save the files: " + e.getMessage());
             }
         }
 
