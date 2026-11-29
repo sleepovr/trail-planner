@@ -308,7 +308,16 @@ async function api(req, res, url) {
   if (p === '/api/health') return json(res, 200, { ok: true, version: VERSION });
   const email = await whoIs(req);
   const dir = await ensureUser(email);
-  if (p === '/api/me') return json(res, 200, { email, version: VERSION, admin: !!ADMIN && email === ADMIN, apk: !!apkFile() });
+  if (p === '/api/me') return json(res, 200, { email, version: VERSION, admin: !!ADMIN && email === ADMIN, apk: !!apkFile(), friends: FRIENDS.configured() });
+  if (p === '/api/friends') { // who may sign in (admin only)
+    if (!(ADMIN && email === ADMIN)) return json(res, 403, { error: 'Only the server owner can do that' });
+    try {
+      if (req.method === 'GET') return json(res, 200, await FRIENDS.list());
+      if (!FRIENDS.configured()) return json(res, 400, { error: 'Friends are not set up on the server yet' });
+      if (req.method === 'POST') { const b = JSON.parse(await readBody(req) || '{}'); return json(res, 200, await FRIENDS.add(b.email, email)); }
+      if (req.method === 'DELETE') return json(res, 200, await FRIENDS.remove(url.searchParams.get('email'), email, ADMIN));
+    } catch (e) { return json(res, e.status || 502, { error: e.message }); }
+  }
   if (p === '/api/app') { const f = apkFile(); return json(res, 200, { version: VERSION, apk: !!f, size: f ? fs.statSync(f).size : 0 }); }
   if (p === '/api/app.apk' && req.method === 'GET') {
     const f = apkFile(); if (!f) return json(res, 404, { error: 'No Android app in this server image' });
@@ -422,5 +431,6 @@ const PARKS = require('./parks.js')({ DATA, guardedGet, log });
 const CHECK = require('./parkcheck.js')({ DATA, guardedGet, log });
 const ROUTING = require('./routing.js')({ DATA, log, UA });
 const OSM = require('./osm.js')({ DATA, log, UA });
+const FRIENDS = require('./friends.js')({ log, UA });
 for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => { ROUTING.stop(); process.exit(0); });
 server.listen(PORT, () => log(`Trippin' in the Trees server ${VERSION} on port ${PORT}; data in ${DATA}; ${CF_TEAM ? 'Cloudflare Access: ' + CF_TEAM : 'Cloudflare Access not set'}${LOCAL_USER ? '; home-network user: ' + LOCAL_USER : ''}`));
