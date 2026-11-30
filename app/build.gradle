@@ -10,8 +10,8 @@ android {
         applicationId 'com.trippinintrees.app'
         minSdk 26
         targetSdk 34
-        versionCode 3261107
-        versionName '3.261107'
+        versionCode 3261108
+        versionName '3.261108'
     }
 
     // Private release key. The keystore file is in the repo but locked with a

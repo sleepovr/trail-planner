@@ -1,7 +1,10 @@
-# Trippin' in the Trees v3.261107 (Android)
+# Trippin' in the Trees v3.261108 (Android)
 
 Plan multi-day hikes from your Suunto routes: campsites, daily distance, climbing and time,
 your own pace, and a PDF for your emergency contact.
+
+## 3.261108
+- **Base pack names start with the person's first name:** typing "cold weather" while saving Becky's pack saves "Becky cold weather" (no doubling if you type the name yourself). The form shows "Saves as:" or "Replaces:" as you type, and suggests that person's existing base packs.
 
 ## 3.261107
 - **Base packs:** on a trip's Pack tab, **Save as base pack…** saves the shown person's pack under a name (Summer, Shoulder season, Rain); saving under an existing name replaces it. **Load a base pack…** replaces the shown person's pack with it (asks first if the pack isn't empty); items not in the closet any more, or already packed by someone else, are left out and listed. Me → **Base packs** lists them (items, carried weight) with Remove. Server: `GET /api/basepacks`, `PUT/DELETE /api/basepacks/:id` (`basepacks.json`).
@@ -287,5 +290,5 @@ Map data © OpenStreetMap contributors, SRTM; map style © OpenTopoMap (CC-BY-SA
 ## Updating the planner
 
 The whole planner is one file: `app/src/main/assets/index.html`. Replace it and press Run again.
-Version is set in `app/build.gradle` (`versionName '3.261107'`, `versionCode 3261107`).
+Version is set in `app/build.gradle` (`versionName '3.261108'`, `versionCode 3261108`).
 Scheme: MAJOR.YYMMRR, release count restarts at 01 each month and with each new major version; versionCode = MAJOR × 1,000,000 + YYMMRR. The server image uses the same version.
