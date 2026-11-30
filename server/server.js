@@ -92,7 +92,7 @@ async function publicAddress(host) {
   return addrs[0];
 }
 // GET with manual redirects; every hop must be http(s) on a public address.
-async function guardedGet(start, { max = MAX_FETCH, hosts = null, accept = '*/*' } = {}) {
+async function guardedGet(start, { max = MAX_FETCH, hosts = null, accept = '*/*', timeout = 30000, headers = {} } = {}) {
   let current = start;
   for (let hop = 0; hop < 8; hop++) {
     const u = new URL(current);
@@ -101,7 +101,7 @@ async function guardedGet(start, { max = MAX_FETCH, hosts = null, accept = '*/*'
     const addr = await publicAddress(u.hostname);
     const res = await new Promise((ok, no) => {
       const lib = u.protocol === 'https:' ? https : http;
-      const r = lib.get(u, { headers: { 'User-Agent': UA, Accept: accept }, timeout: 30000, lookup: (h, o, cb) => (o && o.all) ? cb(null, [{ address: addr.address, family: addr.family }]) : cb(null, addr.address, addr.family) }, ok);
+      const r = lib.get(u, { headers: { 'User-Agent': UA, Accept: accept, ...headers }, timeout, lookup: (h, o, cb) => (o && o.all) ? cb(null, [{ address: addr.address, family: addr.family }]) : cb(null, addr.address, addr.family) }, ok);
       r.on('timeout', () => r.destroy(new Error('timed out')));
       r.on('error', no);
     });
@@ -303,6 +303,7 @@ async function readBody(req) {
 }
 const ID = /^[A-Za-z0-9_-]{1,64}$/;
 const gearLocks = new Map();
+const lookupLog = new Map();
 
 async function api(req, res, url) {
   const p = url.pathname;
@@ -381,6 +382,12 @@ async function api(req, res, url) {
     if (req.method === 'GET') { try { return send(res, 200, await fsp.readFile(file)); } catch (e) { return json(res, 404, { error: 'not found' }); } }
   }
   // gear closet: one item per id, so a change on one device never overwrites other items
+  if (p === '/api/gear/lookup' && req.method === 'GET') {   // weight suggestions from the web; 30 lookups an hour per person
+    const now = Date.now(), L = (lookupLog.get(email) || []).filter(t => now - t < 36e5);
+    if (L.length >= 30) return json(res, 429, { error: "That's a lot of lookups for one hour. Try again a bit later." });
+    L.push(now); lookupLog.set(email, L);
+    try { return json(res, 200, await WEIGHTS.lookup(url.searchParams.get('q'))); } catch (e) { return json(res, e.status || 502, { error: e.message }); }
+  }
   if (p === '/api/basepacks' || p.startsWith('/api/basepacks/')) {
     const file = path.join(dir, 'basepacks.json');
     const load = async () => { try { const g = JSON.parse(await fsp.readFile(file, 'utf8')); return g && g.packs ? g : { packs: {} }; } catch (e) { return { packs: {} }; } };
@@ -407,7 +414,7 @@ async function api(req, res, url) {
     const clean = (it, id) => {
       const s = (v, n) => String(v == null ? '' : v).slice(0, n).trim();
       const g = it.g === '' || it.g == null ? null : Math.round(Number(it.g));
-      return { id, name: s(it.name, 200), cat: s(it.cat, 60) || 'Other', g: Number.isFinite(g) && g >= 0 && g < 1e6 ? g : null, worn: !!it.worn, eat: !!it.eat, qty: Math.max(1, Math.min(99, parseInt(it.qty, 10) || 1)), notes: s(it.notes, 500), updated: Date.now() };
+      return { id, name: s(it.name, 200), cat: s(it.cat, 60) || 'Other', g: Number.isFinite(g) && g >= 0 && g < 1e6 ? g : null, worn: !!it.worn, eat: !!it.eat, qty: Math.max(1, Math.min(99, parseInt(it.qty, 10) || 1)), notes: s(it.notes, 500), src: s(it.src, 100), updated: Date.now() };
     };
     const lockKey = dir; const prev = gearLocks.get(lockKey) || Promise.resolve();
     let release; const mine = new Promise(r => release = r); gearLocks.set(lockKey, prev.then(() => mine));
@@ -495,5 +502,6 @@ const CHECK = require('./parkcheck.js')({ DATA, guardedGet, log });
 const ROUTING = require('./routing.js')({ DATA, log, UA });
 const OSM = require('./osm.js')({ DATA, log, UA });
 const FRIENDS = require('./friends.js')({ log, UA });
+const WEIGHTS = require('./weights.js')({ DATA, guardedGet, log });
 for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => { ROUTING.stop(); process.exit(0); });
 server.listen(PORT, () => log(`Trippin' in the Trees server ${VERSION} on port ${PORT}; data in ${DATA}; ${CF_TEAM ? 'Cloudflare Access: ' + CF_TEAM : 'Cloudflare Access not set'}${LOCAL_USER ? '; home-network user: ' + LOCAL_USER : ''}`));

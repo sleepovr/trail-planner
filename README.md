@@ -1,7 +1,11 @@
-# Trippin' in the Trees v3.261110 (Android)
+# Trippin' in the Trees v3.261111 (Android)
 
 Plan multi-day hikes from your Suunto routes: campsites, daily distance, climbing and time,
 your own pace, and a PDF for your emergency contact.
+
+## 3.261111
+- **Find a gear weight on the web:** closet items without a weight show **Find weight**; **Find missing weights** steps through all of them (Use, Type it in, Skip). The server searches "<item> weight", reads the top 5 result pages (public addresses only, 1.5 MB and 8 s each) and offers up to 5 weights with the site each came from; the chosen site is kept with the item ("weight from smartwool.com") until you type a weight yourself. Results are cached 30 days in `/data/weights`; 30 lookups an hour per person.
+- Search: DuckDuckGo's plain HTML results by default (no key); set `BRAVE_API_KEY` (Brave Search API) on the server for a steadier source. Server module `server/weights.js`, endpoint `GET /api/gear/lookup?q=`.
 
 ## 3.261110
 - **Taking someone off the party puts their packed gear back in the closet** (it used to move to the first person). A message says how many items went back. Everyone on the party list has a pack even before their name is typed (shown as Person 2 …), so clearing a name never empties a pack. Trips from older versions with party entries lacking ids are left alone.
@@ -296,5 +300,5 @@ Map data © OpenStreetMap contributors, SRTM; map style © OpenTopoMap (CC-BY-SA
 ## Updating the planner
 
 The whole planner is one file: `app/src/main/assets/index.html`. Replace it and press Run again.
-Version is set in `app/build.gradle` (`versionName '3.261110'`, `versionCode 3261110`).
+Version is set in `app/build.gradle` (`versionName '3.261111'`, `versionCode 3261111`).
 Scheme: MAJOR.YYMMRR, release count restarts at 01 each month and with each new major version; versionCode = MAJOR × 1,000,000 + YYMMRR. The server image uses the same version.
