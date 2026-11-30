@@ -322,6 +322,12 @@ async function api(req, res, url) {
   if (p === '/api/app') { const f = apkFile(); return json(res, 200, { version: VERSION, apk: !!f, size: f ? fs.statSync(f).size : 0 }); }
   if (p === '/api/app.apk' && req.method === 'GET') {
     const f = apkFile(); if (!f) return json(res, 404, { error: 'No Android app in this server image' });
+    const want = url.searchParams.get('v'), code = v => { const m = /^(\d+)\.(\d{6})$/.exec(String(v || '')); return m ? +m[1] * 1e6 + +m[2] : 0; };
+    if (want && code(VERSION) && code(want) > code(VERSION)) { // the link is for a newer app than this server has: say so instead of handing out the older one
+      res.writeHead(409, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
+      const e = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+      return res.end(`<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><title>Not on the server yet</title><body style="font:17px/1.5 system-ui,sans-serif;max-width:32em;margin:2em auto;padding:0 1em"><h1 style="font-size:1.3em">Your server is still on ${e(VERSION)}</h1><p>This link is for version ${e(want)}, which your server doesn't have yet. Restart the server so it picks up the new version, then try the link again.</p></body>`);
+    }
     const st = fs.statSync(f);
     res.writeHead(200, { 'Content-Type': 'application/vnd.android.package-archive', 'Content-Length': st.size, 'Content-Disposition': `attachment; filename="TrippinInTheTrees-v${VERSION}.apk"`, 'Cache-Control': 'no-store, private, max-age=0', 'CDN-Cache-Control': 'no-store', 'Cloudflare-CDN-Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
     return fs.createReadStream(f).pipe(res);
@@ -375,6 +381,26 @@ async function api(req, res, url) {
     if (req.method === 'GET') { try { return send(res, 200, await fsp.readFile(file)); } catch (e) { return json(res, 404, { error: 'not found' }); } }
   }
   // gear closet: one item per id, so a change on one device never overwrites other items
+  if (p === '/api/basepacks' || p.startsWith('/api/basepacks/')) {
+    const file = path.join(dir, 'basepacks.json');
+    const load = async () => { try { const g = JSON.parse(await fsp.readFile(file, 'utf8')); return g && g.packs ? g : { packs: {} }; } catch (e) { return { packs: {} }; } };
+    const s = (v, n) => String(v == null ? '' : v).slice(0, n).trim();
+    const prev = gearLocks.get(dir + ':bp') || Promise.resolve(); let release; const mine = new Promise(r => release = r); gearLocks.set(dir + ':bp', prev.then(() => mine)); await prev;
+    try {
+      if (p === '/api/basepacks' && req.method === 'GET') return json(res, 200, Object.values((await load()).packs).filter(x => !x.deleted));
+      const m3 = /^\/api\/basepacks\/([^/]+)$/.exec(p);
+      if (m3) {
+        const id = decodeURIComponent(m3[1]); if (!ID.test(id)) return json(res, 400, { error: 'bad id' });
+        const g = await load();
+        if (req.method === 'PUT') {
+          const b = JSON.parse(await readBody(req)); const name = s(b.name, 80); if (!name) return json(res, 400, { error: 'Give the base pack a name' });
+          const items = (Array.isArray(b.items) ? b.items : []).slice(0, 500).map(i => { const w = i.g == null || i.g === '' ? null : Math.round(Number(i.g)); return { gid: s(i.gid, 64), name: s(i.name, 200), cat: s(i.cat, 60) || 'Other', g: Number.isFinite(w) && w >= 0 && w < 1e6 ? w : null, qty: Math.max(1, Math.min(99, parseInt(i.qty, 10) || 1)), worn: !!i.worn, eat: !!i.eat }; }).filter(i => i.name);
+          g.packs[id] = { id, name, items, updated: Date.now() }; await writeAtomic(file, JSON.stringify(g)); return json(res, 200, g.packs[id]);
+        }
+        if (req.method === 'DELETE') { g.packs[id] = { id, deleted: true, updated: Date.now() }; await writeAtomic(file, JSON.stringify(g)); return json(res, 200, { ok: true }); }
+      }
+    } finally { release(); }
+  }
   if (p === '/api/gear' || p.startsWith('/api/gear/')) {
     const file = path.join(dir, 'gear.json');
     const load = async () => { try { const g = JSON.parse(await fsp.readFile(file, 'utf8')); return g && g.items ? g : { items: {} }; } catch (e) { return { items: {} }; } };
