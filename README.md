@@ -1,7 +1,13 @@
-# Trippin' in the Trees v3.261103 (Android)
+# Trippin' in the Trees v3.261104 (Android)
 
 Plan multi-day hikes from your Suunto routes: campsites, daily distance, climbing and time,
 your own pace, and a PDF for your emergency contact.
+
+## 3.261104
+- **Pack tab** (signed in to a server): pick gear from the closet for each person in the party (Safety tab), or "You" when there's no party. Per person: **worn** tick (remembered per item for next time; first default from the closet import's guess), how many (+/−), Move to another person, take out. Items owned more than once can go in several packs; "1 of 2 left" / "all packed" in the add list.
+- Totals per person: **base** (carried, not used up), **used up** (fuel, toilet paper), **on your back** (base + used up) and **worn**; items without a weight are counted and flagged.
+- The trip stores its pack (`S.pack.items`: gid, who, qty, worn, plus a copy of name/category/weight), so it syncs with the trip and still adds up if the closet changes.
+- **Worn moved off the gear closet** (Stephen: what's worn depends on the trail and weather).
 
 ## 3.261103
 - **App updates always fetch the newest app:** Cloudflare caches `.apk` files at its edge by default, so `/api/app.apk` kept handing out an older app (2.261125) after the server had moved on. The download address now carries the version (`/api/app.apk?v=3.261103`), and the server sends `no-store` cache headers (including Cloudflare's `CDN-Cache-Control`).
@@ -268,5 +274,5 @@ Map data © OpenStreetMap contributors, SRTM; map style © OpenTopoMap (CC-BY-SA
 ## Updating the planner
 
 The whole planner is one file: `app/src/main/assets/index.html`. Replace it and press Run again.
-Version is set in `app/build.gradle` (`versionName '3.261103'`, `versionCode 3261103`).
+Version is set in `app/build.gradle` (`versionName '3.261104'`, `versionCode 3261104`).
 Scheme: MAJOR.YYMMRR, release count restarts at 01 each month and with each new major version; versionCode = MAJOR × 1,000,000 + YYMMRR. The server image uses the same version.
