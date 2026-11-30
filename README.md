@@ -1,7 +1,11 @@
-# Trippin' in the Trees v3.261101 (Android)
+# Trippin' in the Trees v3.261102 (Android)
 
 Plan multi-day hikes from your Suunto routes: campsites, daily distance, climbing and time,
 your own pace, and a PDF for your emergency contact.
+
+## 3.261102
+- **Gear import is safer:** PDFs, Excel and other non-text files are refused with how to get a CSV; a preview (count, categories, first items) comes first, and nothing is added until you tap Add them.
+- **Undo this import** right after an import removes just those items; **Empty the closet** (tap twice) removes everything. Server: `DELETE /api/gear?batch=…` and `?all=1`; imported items carry their import's `batch`.
 
 ## 3.261101 (version 3 begins)
 - **Gear closet** (Gear tab, signed in to a server): every item with category, weight (g/kg, or oz/lb when the app is set to miles), how many, worn-not-carried, used-up (fuel, toilet paper) and notes. Grouped by category with counts and weights, search, tap to edit, remove (tap twice).
@@ -261,5 +265,5 @@ Map data © OpenStreetMap contributors, SRTM; map style © OpenTopoMap (CC-BY-SA
 ## Updating the planner
 
 The whole planner is one file: `app/src/main/assets/index.html`. Replace it and press Run again.
-Version is set in `app/build.gradle` (`versionName '3.261101'`, `versionCode 3261101`).
+Version is set in `app/build.gradle` (`versionName '3.261102'`, `versionCode 3261102`).
 Scheme: MAJOR.YYMMRR, release count restarts at 01 each month and with each new major version; versionCode = MAJOR × 1,000,000 + YYMMRR. The server image uses the same version.

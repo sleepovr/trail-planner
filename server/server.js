@@ -387,13 +387,19 @@ async function api(req, res, url) {
     let release; const mine = new Promise(r => release = r); gearLocks.set(lockKey, prev.then(() => mine));
     await prev;
     try {
+      if (p === '/api/gear' && req.method === 'DELETE') { // ?batch=<id> undoes one import; ?all=1 empties the closet
+        const all = url.searchParams.get('all') === '1', batch = url.searchParams.get('batch'); if (!all && !batch) return json(res, 400, { error: 'batch or all needed' });
+        const g = await load(); let removed = 0; const now = Date.now();
+        for (const [id, it] of Object.entries(g.items)) if (!it.deleted && (all || it.batch === batch)) { g.items[id] = { id, deleted: true, updated: now }; removed++; }
+        await writeAtomic(file, JSON.stringify(g)); return json(res, 200, { removed });
+      }
       if (p === '/api/gear' && req.method === 'GET') return json(res, 200, Object.values((await load()).items).filter(i => !i.deleted));
       if (p === '/api/gear/import' && req.method === 'POST') { // add many, skipping names already in the closet
         const b = JSON.parse(await readBody(req)); if (!Array.isArray(b.items)) return json(res, 400, { error: 'items needed' });
         const g = await load(); const have = new Set(Object.values(g.items).filter(i => !i.deleted).map(i => i.name.toLowerCase().replace(/\s+/g, ' ').trim()));
-        let added = 0, skipped = 0;
-        for (const it of b.items.slice(0, 2000)) { const c = clean(it, crypto.randomBytes(8).toString('hex')); const k = c.name.toLowerCase().replace(/\s+/g, ' '); if (!c.name || have.has(k)) { skipped++; continue; } have.add(k); g.items[c.id] = c; added++; }
-        await writeAtomic(file, JSON.stringify(g)); return json(res, 200, { added, skipped });
+        let added = 0, skipped = 0; const batch = 'i' + Date.now().toString(36);
+        for (const it of b.items.slice(0, 2000)) { const c = clean(it, crypto.randomBytes(8).toString('hex')); const k = c.name.toLowerCase().replace(/\s+/g, ' '); if (!c.name || have.has(k)) { skipped++; continue; } have.add(k); c.batch = batch; g.items[c.id] = c; added++; }
+        await writeAtomic(file, JSON.stringify(g)); return json(res, 200, { added, skipped, batch });
       }
       const m2 = /^\/api\/gear\/([^/]+)$/.exec(p);
       if (m2) {
