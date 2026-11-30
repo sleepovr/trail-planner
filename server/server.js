@@ -323,7 +323,7 @@ async function api(req, res, url) {
   if (p === '/api/app.apk' && req.method === 'GET') {
     const f = apkFile(); if (!f) return json(res, 404, { error: 'No Android app in this server image' });
     const st = fs.statSync(f);
-    res.writeHead(200, { 'Content-Type': 'application/vnd.android.package-archive', 'Content-Length': st.size, 'Content-Disposition': `attachment; filename="TrippinInTheTrees-v${VERSION}.apk"`, 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff' });
+    res.writeHead(200, { 'Content-Type': 'application/vnd.android.package-archive', 'Content-Length': st.size, 'Content-Disposition': `attachment; filename="TrippinInTheTrees-v${VERSION}.apk"`, 'Cache-Control': 'no-store, private, max-age=0', 'CDN-Cache-Control': 'no-store', 'Cloudflare-CDN-Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
     return fs.createReadStream(f).pipe(res);
   }
   const admin = () => { if (!ADMIN || email !== ADMIN) throw Object.assign(new Error('Only the server owner can do that'), { status: 403 }); };

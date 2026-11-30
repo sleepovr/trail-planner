@@ -1,7 +1,10 @@
-# Trippin' in the Trees v3.261102 (Android)
+# Trippin' in the Trees v3.261103 (Android)
 
 Plan multi-day hikes from your Suunto routes: campsites, daily distance, climbing and time,
 your own pace, and a PDF for your emergency contact.
+
+## 3.261103
+- **App updates always fetch the newest app:** Cloudflare caches `.apk` files at its edge by default, so `/api/app.apk` kept handing out an older app (2.261125) after the server had moved on. The download address now carries the version (`/api/app.apk?v=3.261103`), and the server sends `no-store` cache headers (including Cloudflare's `CDN-Cache-Control`).
 
 ## 3.261102
 - **Gear import is safer:** PDFs, Excel and other non-text files are refused with how to get a CSV; a preview (count, categories, first items) comes first, and nothing is added until you tap Add them.
@@ -265,5 +268,5 @@ Map data © OpenStreetMap contributors, SRTM; map style © OpenTopoMap (CC-BY-SA
 ## Updating the planner
 
 The whole planner is one file: `app/src/main/assets/index.html`. Replace it and press Run again.
-Version is set in `app/build.gradle` (`versionName '3.261102'`, `versionCode 3261102`).
+Version is set in `app/build.gradle` (`versionName '3.261103'`, `versionCode 3261103`).
 Scheme: MAJOR.YYMMRR, release count restarts at 01 each month and with each new major version; versionCode = MAJOR × 1,000,000 + YYMMRR. The server image uses the same version.
