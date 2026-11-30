@@ -372,11 +372,16 @@ async function api(req, res, url) {
     const id = decodeURIComponent(m[1]);
     if (!ID.test(id)) return json(res, 400, { error: 'bad id' });
     const file = path.join(dir, 'trips', id + '.json');
-    if (req.method === 'PUT') {
+    if (req.method === 'PUT') {   // merge by parts with what's stored, so changes from another device aren't overwritten
       const rec = JSON.parse(await readBody(req));
       if (!rec || rec.id !== id) return json(res, 400, { error: 'id mismatch' });
-      await writeAtomic(file, JSON.stringify(rec));
-      return json(res, 200, { ok: true });
+      const key = dir + ':t:' + id, prev = gearLocks.get(key) || Promise.resolve(); let release; const mine = new Promise(r => release = r); gearLocks.set(key, prev.then(() => mine)); await prev;
+      try {
+        let stored = null; try { stored = JSON.parse(await fsp.readFile(file, 'utf8')); } catch (e) { }
+        const { rec: merged, conflicts } = MERGE.mergeTrip(rec, stored);
+        await writeAtomic(file, JSON.stringify(merged));
+        return json(res, 200, { ok: true, trip: merged, conflicts });
+      } finally { release(); }
     }
     if (req.method === 'DELETE') { await writeAtomic(file, JSON.stringify({ id, deleted: true, updated: Date.now() })); return json(res, 200, { ok: true }); }
     if (req.method === 'GET') { try { return send(res, 200, await fsp.readFile(file)); } catch (e) { return json(res, 404, { error: 'not found' }); } }
@@ -446,7 +451,12 @@ async function api(req, res, url) {
   if (p === '/api/book') { // saved people, contacts, vehicles and devices (one object per person, newer wins)
     const file = path.join(dir, 'book.json');
     if (req.method === 'GET') { try { return send(res, 200, await fsp.readFile(file)); } catch (e) { return send(res, 200, 'null'); } }
-    if (req.method === 'PUT') { const body = await readBody(req); const b = JSON.parse(body); if (!b || typeof b !== 'object' || Array.isArray(b)) return json(res, 400, { error: 'bad book' }); await writeAtomic(file, body); return json(res, 200, { ok: true }); }
+    if (req.method === 'PUT') {   // merged item by item with what's stored; the merged book comes back
+      const b = JSON.parse(await readBody(req)); if (!b || typeof b !== 'object' || Array.isArray(b)) return json(res, 400, { error: 'bad book' });
+      const key = dir + ':book', prev = gearLocks.get(key) || Promise.resolve(); let release; const mine = new Promise(r => release = r); gearLocks.set(key, prev.then(() => mine)); await prev;
+      try { let st = null; try { st = JSON.parse(await fsp.readFile(file, 'utf8')); } catch (e) { } const m = MERGE.mergeBook(st, b); await writeAtomic(file, JSON.stringify(m)); return json(res, 200, { ok: true, book: m }); }
+      finally { release(); }
+    }
   }
   if (p === '/api/pace') {
     const file = path.join(dir, 'pace.json');
@@ -503,5 +513,6 @@ const ROUTING = require('./routing.js')({ DATA, log, UA });
 const OSM = require('./osm.js')({ DATA, log, UA });
 const FRIENDS = require('./friends.js')({ log, UA });
 const WEIGHTS = require('./weights.js')({ DATA, guardedGet, log });
+const MERGE = require('./merge.js');
 for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => { ROUTING.stop(); process.exit(0); });
 server.listen(PORT, () => log(`Trippin' in the Trees server ${VERSION} on port ${PORT}; data in ${DATA}; ${CF_TEAM ? 'Cloudflare Access: ' + CF_TEAM : 'Cloudflare Access not set'}${LOCAL_USER ? '; home-network user: ' + LOCAL_USER : ''}`));

@@ -1,7 +1,13 @@
-# Trippin' in the Trees v3.261111 (Android)
+# Trippin' in the Trees v3.261112 (Android)
 
 Plan multi-day hikes from your Suunto routes: campsites, daily distance, climbing and time,
 your own pace, and a PDF for your emergency contact.
+
+## 3.261112
+- **Sync by parts.** Each trip syncs as four parts: route and nights, dates, safety details and pack, each with its own last-changed time (`data.pu`; `data.sb` = the part times when this copy last came from the server). The server merges every trip save (phone Sync and the server page) part by part (`server/merge.js`), keeps the newer copy of each part and returns the merged trip. Changing the pack on the laptop and the safety details on the phone keeps both. When the same part changed on two devices since the last sync, the most recent change is kept and Sync says so.
+- Opening a trip (which fills the form with blanks and defaults) no longer counts as a change. Trips from before this version: unchanged parts keep the trip's own date, so an untouched trip never overrides a newer copy.
+- An older app that doesn't send a part (no pack before 3.261104) can't wipe it.
+- **Saved people, contacts, vehicles and devices sync item by item:** each has its own change time (`u`); removals are remembered (`gone`) so they sync too. The server merges and returns the merged list, so one sync is enough (it used to take two).
 
 ## 3.261111
 - **Find a gear weight on the web:** closet items without a weight show **Find weight**; **Find missing weights** steps through all of them (Use, Type it in, Skip). The server searches "<item> weight", reads the top 5 result pages (public addresses only, 1.5 MB and 8 s each) and offers up to 5 weights with the site each came from; the chosen site is kept with the item ("weight from smartwool.com") until you type a weight yourself. Results are cached 30 days in `/data/weights`; 30 lookups an hour per person.
@@ -300,5 +306,5 @@ Map data © OpenStreetMap contributors, SRTM; map style © OpenTopoMap (CC-BY-SA
 ## Updating the planner
 
 The whole planner is one file: `app/src/main/assets/index.html`. Replace it and press Run again.
-Version is set in `app/build.gradle` (`versionName '3.261111'`, `versionCode 3261111`).
+Version is set in `app/build.gradle` (`versionName '3.261112'`, `versionCode 3261112`).
 Scheme: MAJOR.YYMMRR, release count restarts at 01 each month and with each new major version; versionCode = MAJOR × 1,000,000 + YYMMRR. The server image uses the same version.
