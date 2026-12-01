@@ -1,7 +1,10 @@
-# Trippin' in the Trees v3.261202 (Android)
+# Trippin' in the Trees v3.261203 (Android)
 
 Plan multi-day hikes from your Suunto routes: campsites, daily distance, climbing and time,
 your own pace, and a PDF for your emergency contact.
+
+## 3.261203
+- PDFs: the logo in the header sits 14 pt from the top (was 8), so printers that can't print the top few millimetres don't cut it off.
 
 ## 3.261202
 - Print helper: long jobs no longer stop partway. It gave up when the printer stopped taking data for 20 seconds, which the HL-3040CN does while printing heavy colour pages (a 10-page trip plan printed 6). Now 20 s to connect, then up to 10 minutes of waiting.
@@ -352,5 +355,5 @@ Map data © OpenStreetMap contributors, SRTM; map style © OpenTopoMap (CC-BY-SA
 ## Updating the planner
 
 The whole planner is one file: `app/src/main/assets/index.html`. Replace it and press Run again.
-Version is set in `app/build.gradle` (`versionName '3.261202'`, `versionCode 3261202`).
+Version is set in `app/build.gradle` (`versionName '3.261203'`, `versionCode 3261203`).
 Scheme: MAJOR.YYMMRR, release count restarts at 01 each month and with each new major version; versionCode = MAJOR × 1,000,000 + YYMMRR. The server image uses the same version.
