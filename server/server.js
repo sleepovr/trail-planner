@@ -387,6 +387,38 @@ async function api(req, res, url) {
     if (req.method === 'GET') { try { return send(res, 200, await fsp.readFile(file)); } catch (e) { return json(res, 404, { error: 'not found' }); } }
   }
   // gear closet: one item per id, so a change on one device never overwrites other items
+  // camp pantry: one food per id (name, category, grams and calories per unit, how many on hand, how many people one usually feeds)
+  if (p === '/api/pantry' || p.startsWith('/api/pantry/')) {
+    const file = path.join(dir, 'pantry.json');
+    const load = async () => { try { const g = JSON.parse(await fsp.readFile(file, 'utf8')); return g && g.items ? g : { items: {} }; } catch (e) { return { items: {} }; } };
+    const num = (v, max, dp) => { if (v === '' || v == null) return null; const n = Number(v); return Number.isFinite(n) && n >= 0 && n < max ? (dp ? Math.round(n * 10) / 10 : Math.round(n)) : null; };
+    const clean = (it, id) => { const t = (v, n) => String(v == null ? '' : v).slice(0, n).trim();
+      return { id, name: t(it.name, 200), cat: t(it.cat, 60) || 'Other', g: num(it.g, 1e5), cal: num(it.cal, 1e5), have: num(it.have, 1e5) || 0, feeds: Math.max(0.5, Math.min(20, num(it.feeds, 21, true) || 1)), notes: t(it.notes, 500), updated: Date.now() }; };
+    const key = dir + ':pantry', prev = gearLocks.get(key) || Promise.resolve(); let release; const mine = new Promise(r => release = r); gearLocks.set(key, prev.then(() => mine)); await prev;
+    try {
+      if (p === '/api/pantry' && req.method === 'GET') return json(res, 200, Object.values((await load()).items).filter(i => !i.deleted));
+      if (p === '/api/pantry' && req.method === 'DELETE') {   // ?batch=<id> undoes one import; ?all=1 empties the pantry
+        const all = url.searchParams.get('all') === '1', batch = url.searchParams.get('batch'); if (!all && !batch) return json(res, 400, { error: 'batch or all needed' });
+        const g = await load(); let removed = 0; const now = Date.now();
+        for (const [id, it] of Object.entries(g.items)) if (!it.deleted && (all || it.batch === batch)) { g.items[id] = { id, deleted: true, updated: now }; removed++; }
+        await writeAtomic(file, JSON.stringify(g)); return json(res, 200, { removed });
+      }
+      if (p === '/api/pantry/import' && req.method === 'POST') {
+        const b = JSON.parse(await readBody(req)); if (!Array.isArray(b.items)) return json(res, 400, { error: 'items needed' });
+        const g = await load(), k = n => n.toLowerCase().replace(/\s+/g, ' ').trim(), have = new Set(Object.values(g.items).filter(i => !i.deleted).map(i => k(i.name)));
+        let added = 0, skipped = 0; const batch = 'i' + Date.now().toString(36);
+        for (const it of b.items.slice(0, 2000)) { const c = clean(it, crypto.randomBytes(8).toString('hex')); if (!c.name || have.has(k(c.name))) { skipped++; continue; } have.add(k(c.name)); c.batch = batch; g.items[c.id] = c; added++; }
+        await writeAtomic(file, JSON.stringify(g)); return json(res, 200, { added, skipped, batch });
+      }
+      const m4 = /^\/api\/pantry\/([^/]+)$/.exec(p);
+      if (m4) {
+        const id = decodeURIComponent(m4[1]); if (!ID.test(id)) return json(res, 400, { error: 'bad id' });
+        const g = await load();
+        if (req.method === 'PUT') { const it = clean(JSON.parse(await readBody(req)), id); if (!it.name) return json(res, 400, { error: 'Give the food a name' }); g.items[id] = it; await writeAtomic(file, JSON.stringify(g)); return json(res, 200, it); }
+        if (req.method === 'DELETE') { g.items[id] = { id, deleted: true, updated: Date.now() }; await writeAtomic(file, JSON.stringify(g)); return json(res, 200, { ok: true }); }
+      }
+    } finally { release(); }
+  }
   if (p === '/api/gear/lookup' && req.method === 'GET') {   // weight suggestions from the web; 30 lookups an hour per person
     const now = Date.now(), L = (lookupLog.get(email) || []).filter(t => now - t < 36e5);
     if (L.length >= 30) return json(res, 429, { error: "That's a lot of lookups for one hour. Try again a bit later." });

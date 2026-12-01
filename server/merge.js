@@ -2,17 +2,18 @@
 // Sync by parts: a trip is four parts (route, dates, safety, pack), each with its own "last changed" time (pu).
 // Merging keeps the newer copy of each part, so edits to different parts on two devices both survive.
 // The same split is in index.html (tripParts / joinParts); keep them in step.
-const PARTS = ['route', 'dates', 'safety', 'pack'];
+const PARTS = ['route', 'dates', 'safety', 'pack', 'food'];
 const DATE_F = ['start', 'buf', 'otime', 'hstart', 'tz'];
 const pick = (o, ks) => { const r = {}; for (const k of ks) if (o && o[k] !== undefined) r[k] = o[k]; return r; };
 const omit = (o, ks) => { const r = {}; for (const k in (o || {})) if (!ks.includes(k)) r[k] = o[k]; return r; };
 function split(d) {
   d = d || {}; const f = d.f || {};
   return {
-    route: omit(d, ['f', 'dstart', 'pack', 'party', 'comms', 'pu', 'sb', 'ph']),
+    route: omit(d, ['f', 'dstart', 'pack', 'food', 'party', 'comms', 'pu', 'sb', 'ph']),
     dates: { f: pick(f, DATE_F), dstart: d.dstart },
     safety: { f: omit(f, DATE_F), party: d.party, comms: d.comms },
     pack: { pack: d.pack },
+    food: { food: d.food },
   };
 }
 function join(p) {
@@ -21,6 +22,7 @@ function join(p) {
   if (p.safety.party !== undefined) d.party = p.safety.party;
   if (p.safety.comms !== undefined) d.comms = p.safety.comms;
   if (p.pack.pack !== undefined) d.pack = p.pack.pack;
+  if (p.food && p.food.food !== undefined) d.food = p.food.food;
   return d;
 }
 const times = rec => { const pu = (rec.data && rec.data.pu) || rec.pu || {}, t = rec.updated || 0, o = {}; for (const k of PARTS) o[k] = +pu[k] || t; return o; };
@@ -29,8 +31,9 @@ function mergeTrip(incoming, stored) {
   if (!stored || stored.deleted || !stored.data) { const r = { ...incoming }; delete r.base; if (r.data) { r.data = { ...r.data, pu: times(incoming), sb: times(incoming) }; r.pu = r.data.pu; } return { rec: r, conflicts: [] }; }
   const ti = times(incoming), ts = times(stored), base = (incoming.data && incoming.data.sb) || null;
   const pi = split(incoming.data), ps = split(stored.data), out = {}, pu = {}, conflicts = [];
-  // an older app sends no part times and may not know a part at all (no pack before 3.261104): never let that wipe the part
-  if (!(incoming.data && incoming.data.pu)) for (const k of PARTS) if (Object.values(pi[k]).every(v => v === undefined || (v && typeof v === 'object' && !Object.keys(v).length))) ti[k] = 0;
+  // an older app may not know a part at all (no pack before 3.261104, no food before 3.261114): never let that wipe the part
+  const ipu = (incoming.data && incoming.data.pu) || {};
+  for (const k of PARTS) if (!(k in ipu) && (Object.values(pi[k]).every(v => v === undefined || (v && typeof v === 'object' && !Object.keys(v).length)))) ti[k] = 0;
   for (const k of PARTS) {
     const mine = ti[k] >= ts[k];
     out[k] = mine ? pi[k] : ps[k]; pu[k] = Math.max(ti[k], ts[k]);

@@ -1,7 +1,12 @@
-# Trippin' in the Trees v3.261113 (Android)
+# Trippin' in the Trees v3.261114 (Android)
 
 Plan multi-day hikes from your Suunto routes: campsites, daily distance, climbing and time,
 your own pace, and a PDF for your emergency contact.
+
+## 3.261114
+- **Camp pantry** (Pantry tab, signed in to a server): foods with category, calories and weight each, how many on hand, and how many people one usually feeds (by experience, not the package). Add, edit, remove, search; **Import a list** reads a CSV like the Camping Food List (name, On Hand, Weight gr, Calories; groups split by blank rows, categories guessed: Breakfast, Lunch, Dinner, Snacks, Drinks, Extras) with a preview, Undo this import and Empty the pantry. Server: `GET /api/pantry`, `PUT/DELETE /api/pantry/:id`, `POST /api/pantry/import`, `DELETE /api/pantry?batch=|all=1` (`pantry.json`).
+- **Food tab:** a day for each day of the trip (date when the start date is set), with Breakfast, Lunch, Snacks and Dinner. Add from the pantry (the suggested count = party size ÷ how many one feeds), − / + / ✕. Each day: calories each and food weight; whole trip: food weight and calories a day each; **What it adds up to**: needed, on hand and to buy.
+- Meals sync as their own part (`food`); Share trip leaves them out.
 
 ## 3.261113
 - **The web page picks up changes from your phone:** when you come back to the tab (and every minute while it's showing), the open trip is checked against the server; parts another device changed are loaded, with a message saying which ("Updated from your other device: dates"). It waits while you're typing or have an edit that isn't saved yet.
@@ -309,5 +314,5 @@ Map data © OpenStreetMap contributors, SRTM; map style © OpenTopoMap (CC-BY-SA
 ## Updating the planner
 
 The whole planner is one file: `app/src/main/assets/index.html`. Replace it and press Run again.
-Version is set in `app/build.gradle` (`versionName '3.261113'`, `versionCode 3261113`).
+Version is set in `app/build.gradle` (`versionName '3.261114'`, `versionCode 3261114`).
 Scheme: MAJOR.YYMMRR, release count restarts at 01 each month and with each new major version; versionCode = MAJOR × 1,000,000 + YYMMRR. The server image uses the same version.
