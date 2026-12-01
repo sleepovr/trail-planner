@@ -21,6 +21,16 @@ const ADMIN = (process.env.ADMIN_EMAIL || LOCAL_USER).trim().toLowerCase();
 const CONTACT = process.env.CONTACT_EMAIL || 'trippininthetrees@gmail.com';
 const UA = `TrippinInTheTrees-server/${VERSION} (private hiking trip planner${CONTACT ? '; ' + CONTACT : ''})`;
 const MAX_BODY = 25 * 1024 * 1024;
+// printing at home (server owner only): the print helper container beside this one, e.g. PRINT_URL=http://trippin-print:8631
+const PRINT_URL = String(process.env.PRINT_URL || '').trim().replace(/\/+$/, ''), PRINT_TOKEN = String(process.env.PRINT_TOKEN || '');
+function printReq(method, p, body) {
+  return new Promise((ok, no) => {
+    const r = http.request(new URL(PRINT_URL + p), { method, timeout: 30000, headers: { Authorization: 'Bearer ' + PRINT_TOKEN, ...(body ? { 'Content-Type': 'application/pdf', 'Content-Length': body.length } : {}) } }, res => {
+      const c = []; res.on('data', d => c.push(d)); res.on('end', () => { let j = {}; try { j = JSON.parse(Buffer.concat(c).toString('utf8')); } catch (e) { } ok({ status: res.statusCode, j }); });
+    });
+    r.on('timeout', () => r.destroy(new Error("the print helper didn't answer"))); r.on('error', no); if (body) r.write(body); r.end();
+  });
+}
 const MAX_FETCH = 15 * 1024 * 1024;
 const TEXT_HOSTS = new Set(['overpass-api.de', 'overpass.kumi.systems', 'overpass.private.coffee', 'parks.canada.ca']);
 const TILE_REFRESH_MS = 60 * 24 * 3600 * 1000;
@@ -310,7 +320,7 @@ async function api(req, res, url) {
   if (p === '/api/health') return json(res, 200, { ok: true, version: VERSION });
   const email = await whoIs(req);
   const dir = await ensureUser(email);
-  if (p === '/api/me') return json(res, 200, { email, version: VERSION, admin: !!ADMIN && email === ADMIN, apk: !!apkFile(), friends: FRIENDS.configured() });
+  if (p === '/api/me') return json(res, 200, { email, version: VERSION, admin: !!ADMIN && email === ADMIN, print: !!PRINT_URL && !!ADMIN && email === ADMIN, apk: !!apkFile(), friends: FRIENDS.configured() });
   if (p === '/api/friends') { // who may sign in (admin only)
     if (!(ADMIN && email === ADMIN)) return json(res, 403, { error: 'Only the server owner can do that' });
     try {
@@ -354,6 +364,16 @@ async function api(req, res, url) {
     if (v.some(x => !isFinite(x)) || v[0] > v[2] || v[1] > v[3]) return json(res, 400, { error: 'Send s, w, n, e' });
     try { return json(res, 200, await campsites(...v)); } catch (e) { return json(res, e.status || 502, { error: e.message }); }
   }
+  if (p === '/api/print' && req.method === 'POST') {   // a PDF made on the phone or the web page, printed at home
+    admin(); if (!PRINT_URL) return json(res, 404, { error: 'Printing at home is not set up on the server' });
+    const b = JSON.parse(await readBody(req) || '{}'), pdf = Buffer.from(String(b.pdf || ''), 'base64');
+    if (pdf.subarray(0, 5).toString('latin1') !== '%PDF-') return json(res, 400, { error: "That isn't a PDF" });
+    try { const r = await printReq('POST', '/print?copies=' + Math.max(1, Math.min(5, parseInt(b.copies, 10) || 1)), pdf); return json(res, r.status, r.j); }
+    catch (e) { return json(res, 502, { error: "Couldn't reach the printer helper: " + e.message }); }
+  }
+  const mpr = /^\/api\/print\/([0-9a-f]{12})$/.exec(p);
+  if (mpr && req.method === 'GET') { admin(); if (!PRINT_URL) return json(res, 404, { error: 'Printing at home is not set up' });
+    try { const r = await printReq('GET', '/jobs/' + mpr[1]); return json(res, r.status, r.j); } catch (e) { return json(res, 502, { error: "Couldn't reach the printer helper: " + e.message }); } }
   if (p === '/api/parks/rebuild' && req.method === 'POST') { admin(); return json(res, 200, PARKS.rebuild()); }
   if (p === '/api/park-numbers') return json(res, 200, CHECK.numbers());
   if (p === '/api/park-check') { admin(); return json(res, 200, CHECK.status()); }

@@ -1,7 +1,12 @@
-# Trippin' in the Trees v3.261119 (Android)
+# Trippin' in the Trees v3.261120 (Android)
 
 Plan multi-day hikes from your Suunto routes: campsites, daily distance, climbing and time,
 your own pace, and a PDF for your emergency contact.
+
+## 3.261120
+- **Print at home** (server owner only): *Print trip plan at home* and *Print emergency PDF at home* on the Plan tab, shown when the server has a printer set up. The PDF is made on the phone or web page, sent to the server, and printed by the new print helper container on the home network; the app follows the job until it's printed.
+- New image `ghcr.io/sleepovr/trippin-print` (`print/`): a small Node service with Brother's HL-3040CN Linux driver (downloaded from Brother at build time): PDF → PostScript (pdftops) → Brother filter → printer port 9100. One job at a time, 20 MB limit, shared secret `PRINT_TOKEN`. CI prints a test page through the real driver to a stand-in printer.
+- Server: `PRINT_URL` and `PRINT_TOKEN` settings; `POST /api/print {pdf (base64), copies}` and `GET /api/print/:id`, owner only.
 
 ## 3.261119
 - Recipe links: steps are found under more kinds of headings (At home, At camp, Directions, Preparation…), bold-line headings like Squarespace pages use, numbered paragraphs as well as lists, and schema.org HowToSection names; when a page's recipe data has no steps, the page's own steps are used.
@@ -340,5 +345,5 @@ Map data © OpenStreetMap contributors, SRTM; map style © OpenTopoMap (CC-BY-SA
 ## Updating the planner
 
 The whole planner is one file: `app/src/main/assets/index.html`. Replace it and press Run again.
-Version is set in `app/build.gradle` (`versionName '3.261119'`, `versionCode 3261119`).
+Version is set in `app/build.gradle` (`versionName '3.261120'`, `versionCode 3261120`).
 Scheme: MAJOR.YYMMRR, release count restarts at 01 each month and with each new major version; versionCode = MAJOR × 1,000,000 + YYMMRR. The server image uses the same version.

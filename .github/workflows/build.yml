@@ -134,3 +134,58 @@ jobs:
           docker tag trippin-test:latest ghcr.io/sleepovr/trippin-server:${{ steps.v.outputs.version }}
           docker push ghcr.io/sleepovr/trippin-server:latest
           docker push ghcr.io/sleepovr/trippin-server:${{ steps.v.outputs.version }}
+
+  print:
+    # the print helper for printing at home (Brother HL-3040CN): built and tested with Brother's real driver
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Version
+        id: v
+        run: echo "version=$(sed -n "s/.*versionName '\(.*\)'.*/\1/p" app/build.gradle)" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build the print helper image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: print/Dockerfile
+          load: true
+          tags: trippin-print-test:latest
+      - name: Test a print job through Brother's driver to a stand-in printer
+        run: |
+          mkdir -p /tmp/pt && chmod 777 /tmp/pt
+          python3 - <<'PY' &
+          import socket
+          s=socket.socket();s.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1);s.bind(('127.0.0.1',9100));s.listen(1)
+          c,_=s.accept();d=b''
+          while True:
+              x=c.recv(65536)
+              if not x: break
+              d+=x
+          open('/tmp/pt/printed.prn','wb').write(d)
+          PY
+          docker run --rm -v /tmp/pt:/out trippin-print-test:latest gs -q -o /out/test.pdf -sDEVICE=pdfwrite -sPAPERSIZE=letter -c "/Helvetica findfont 28 scalefont setfont 72 700 moveto (Trippin' in the Trees test page) show 1 0 0 setrgbcolor 72 600 200 60 rectfill showpage"
+          docker run -d --name pp --network host -e PRINT_TOKEN=ci-test-token-123456 -e PRINTER_HOST=127.0.0.1 trippin-print-test:latest
+          for i in $(seq 1 20); do curl -sf localhost:8631/health && break; sleep 1; done; echo
+          R=$(curl -s -X POST -H 'Authorization: Bearer ci-test-token-123456' --data-binary @/tmp/pt/test.pdf localhost:8631/print); echo "$R"
+          ID=$(echo "$R" | python3 -c "import json,sys;print(json.load(sys.stdin)['id'])")
+          for i in $(seq 1 60); do S=$(curl -s -H 'Authorization: Bearer ci-test-token-123456' localhost:8631/jobs/$ID); echo "$S"; echo "$S" | grep -q '"done"\|"failed"' && break; sleep 2; done
+          docker logs pp
+          echo "$S" | grep -q '"done"' || exit 1
+          ls -la /tmp/pt/printed.prn; head -c 300 /tmp/pt/printed.prn | od -c | head -12
+          [ "$(stat -c %s /tmp/pt/printed.prn)" -gt 1000 ] || { echo 'print job is too small'; exit 1; }
+          docker rm -f pp
+      - name: Push the print helper image
+        run: |
+          docker tag trippin-print-test:latest ghcr.io/sleepovr/trippin-print:latest
+          docker tag trippin-print-test:latest ghcr.io/sleepovr/trippin-print:${{ steps.v.outputs.version }}
+          docker push ghcr.io/sleepovr/trippin-print:latest
+          docker push ghcr.io/sleepovr/trippin-print:${{ steps.v.outputs.version }}
