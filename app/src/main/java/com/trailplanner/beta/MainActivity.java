@@ -71,7 +71,7 @@ public class MainActivity extends Activity {
     private static final String HOME = "https://appassets.androidplatform.net/assets/index.html";
     private static final int PICK_FILE = 42;
     private static final int MAX_BYTES = 25 * 1024 * 1024;
-    private static final String UA = "TrippinInTheTrees/3.261203 (Android; private hiking trip planner; trippininthetrees@gmail.com)";
+    private static final String UA = "TrippinInTheTrees/3.261204 (Android; private hiking trip planner; trippininthetrees@gmail.com)";
     private static final Pattern TILE_PATH = Pattern.compile("^/tiles/(\\d{1,2})/(\\d{1,6})/(\\d{1,6})\\.png$");
     private static final long TILE_REFRESH_MS = 60L * 24 * 3600 * 1000; // re-check a cached tile after 60 days
     // OpenTopoMap is a volunteer-run server: never more than 2 downloads at once
@@ -298,6 +298,11 @@ public class MainActivity extends Activity {
     private void handleIntent(Intent intent) {
         if (intent == null || intent.getAction() == null) return;
         String action = intent.getAction();
+        if (Reminders.OPEN.equals(action)) {   // a trip reminder was tapped: open that trip's Plan tab
+            String id = intent.getStringExtra("trip");
+            if (id != null) js("window.__openTrip&&window.__openTrip(" + JSONObject.quote(id) + ")");
+            return;
+        }
         if (Intent.ACTION_SEND.equals(action)) {
             Uri stream = intent.getParcelableExtra(Intent.EXTRA_STREAM);
             if (stream != null) {
@@ -387,7 +392,7 @@ public class MainActivity extends Activity {
     }
 
     private Fetched get(String start) throws IOException {
-        return get(start, "Mozilla/5.0 (Linux; Android) TrippinInTheTrees/3.261203");
+        return get(start, "Mozilla/5.0 (Linux; Android) TrippinInTheTrees/3.261204");
     }
 
     private Fetched get(String start, String agent) throws IOException {
@@ -554,7 +559,7 @@ public class MainActivity extends Activity {
                 c.setReadTimeout(60000);
                 c.setRequestMethod(method);
                 c.setRequestProperty("Accept", "application/json");
-                c.setRequestProperty("User-Agent", "TrippinInTheTrees-android/3.261203");
+                c.setRequestProperty("User-Agent", "TrippinInTheTrees-android/3.261204");
                 String ck = CookieManager.getInstance().getCookie(url);
                 if (ck != null) c.setRequestProperty("Cookie", ck);
                 if (body != null && !body.isEmpty()) {
@@ -635,6 +640,22 @@ public class MainActivity extends Activity {
 
     /** Methods the page can call as window.AndroidBridge.* */
     private class Bridge {
+        /** trips with start dates, as a JSON array of {id, name, start}; replaces the reminders set before */
+        @JavascriptInterface
+        public void setReminders(String list) {
+            Reminders.set(MainActivity.this, list);
+            try {
+                if (Build.VERSION.SDK_INT >= 33 && new JSONArray(list).length() > 0
+                        && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                    android.content.SharedPreferences p = getSharedPreferences("reminders", MODE_PRIVATE);
+                    if (!p.getBoolean("asked", false)) {   // ask once; after that it's in Android's app settings
+                        p.edit().putBoolean("asked", true).apply();
+                        runOnUiThread(() -> requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 77));
+                    }
+                }
+            } catch (Exception ignored) { }
+        }
+
         /** mode is "barcode" or "text"; base64 is a JPEG the page has already shrunk or cropped */
         @JavascriptInterface
         public void readImage(String id, String mode, String base64) {

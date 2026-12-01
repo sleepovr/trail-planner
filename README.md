@@ -1,7 +1,13 @@
-# Trippin' in the Trees v3.261203 (Android)
+# Trippin' in the Trees v3.261204 (Android)
 
 Plan multi-day hikes from your Suunto routes: campsites, daily distance, climbing and time,
 your own pace, and a PDF for your emergency contact.
+
+## 3.261204
+- **Start trip** (bottom of the Plan tab): weigh the fuel canisters (100 / 230 / 450 g sizes; shows about how much gas is in them); the trip's planned pantry food comes out of the pantry (recipes aren't counted). **Undo start** puts it back.
+- **Finished trip**: canister weights again, and a count of each food that came home (starts at 0), which goes back in the pantry. Gas used and gas per person per day are kept with the trip; **Undo finish** reverses it.
+- Fuel suggestion from finished trips: grams of gas per person per day, times this trip's people and days, with a canister size.
+- **Android trip reminder**: a notification at 9 am two days before a trip's start date (trips not started yet); tapping it opens that trip's Plan tab. Set from the trip list after saves and syncs, kept across phone restarts. Asks once for notification permission (Android 13+).
 
 ## 3.261203
 - PDFs: the logo in the header sits 14 pt from the top (was 8), so printers that can't print the top few millimetres don't cut it off.
@@ -355,5 +361,5 @@ Map data © OpenStreetMap contributors, SRTM; map style © OpenTopoMap (CC-BY-SA
 ## Updating the planner
 
 The whole planner is one file: `app/src/main/assets/index.html`. Replace it and press Run again.
-Version is set in `app/build.gradle` (`versionName '3.261203'`, `versionCode 3261203`).
+Version is set in `app/build.gradle` (`versionName '3.261204'`, `versionCode 3261204`).
 Scheme: MAJOR.YYMMRR, release count restarts at 01 each month and with each new major version; versionCode = MAJOR × 1,000,000 + YYMMRR. The server image uses the same version.
