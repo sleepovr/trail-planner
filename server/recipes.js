@@ -29,18 +29,40 @@ function fromHtml(html, url) {
     const t = [].concat(o['@type'] || []); if (t.includes('Recipe')) return o; return find(o['@graph']) || null; };
   for (const b of blocks) { let j; try { j = JSON.parse(b); } catch (e) { continue; } const r = find(j); if (!r) continue;
     out.name = decode(r.name); out.ings = [].concat(r.recipeIngredient || []).map(parseLine).filter(Boolean);
-    const st = []; const walk = x => { if (!x) return; if (typeof x === 'string') st.push(decode(x)); else if (Array.isArray(x)) x.forEach(walk); else if (x.text) st.push(decode(x.text)); else if (x.itemListElement) walk(x.itemListElement); };
-    walk(r.recipeInstructions); out.steps = st.map((s, i) => (i + 1) + '. ' + s).join('\n');
+    const P = [{ name: 'Steps', L: [] }]; const walk = x => { if (!x) return; if (typeof x === 'string') P[P.length - 1].L.push(decode(x)); else if (Array.isArray(x)) x.forEach(walk);
+      else if (x.itemListElement) { P.push({ name: decode(x.name || '') || 'Steps', L: [] }); walk(x.itemListElement); } else if (x.text) P[P.length - 1].L.push(decode(x.text)); };
+    walk(r.recipeInstructions); out.steps = stepText(P.filter(p => p.L.length));
     const c = r.nutrition && parseFloat(String(r.nutrition.calories || '')); if (c) out.cal = Math.round(c);
     const y = parseFloat([].concat(r.recipeYield || [])[0]); if (y) out.feeds = y;
-    if (out.ings.length) return out; }
-  // 2. the lists under the "Ingredients" and "Steps" headings
-  const after = re => { const m = re.exec(html); if (!m) return []; const rest = html.slice(m.index + m[0].length), end = rest.search(/<h[1-4]\b/i); const part = end > 0 ? rest.slice(0, end) : rest.slice(0, 20000);
-    return [...part.matchAll(/<li[^>]*>([\s\S]*?)<\/li>/gi)].map(x => decode(x[1])).filter(Boolean).slice(0, 60); };
-  out.ings = after(/<h[1-4][^>]*>\s*Ingredients\s*<\/h[1-4]>/i).map(parseLine).filter(Boolean);
-  const st = after(/<h[1-4][^>]*>\s*(Steps|Directions|Instructions|Method)\s*<\/h[1-4]>/i); out.steps = st.map((s, i) => (i + 1) + '. ' + s).join('\n');
-  const t = /<h1[^>]*>([\s\S]*?)<\/h1>/i.exec(html) || /<title[^>]*>([\s\S]*?)<\/title>/i.exec(html); out.name = t ? decode(t[1]).replace(/\s*[|–-]\s*Outdoor Eats.*$/i, '').slice(0, 120) : '';
-  const w = /Weight per serving/i.exec(html); if (w) { const near = decode(html.slice(Math.max(0, w.index - 600), w.index)); const g = /~?\s*(\d{2,4})\s*g\b(?!.*\d+\s*g\b)/.exec(near); if (g) out.g = +g[1]; }
+    if (out.ings.length) return out.steps ? out : fromHeadings(html, out); }
+  // 2. the lists under the page's headings. A heading can be <h1>-<h6> or a short bold line (Squarespace pages);
+  // steps can be split in parts ("At home", "At camp"), each kept with its name
+  return fromHeadings(html, out);
+}
+const STEPW = /\b(steps?|directions?|instructions?|method|preparation|prep|how to (make|cook)|at home|at camp|in camp|on (the )?trail|in the field|cooking|to make)\b/i;
+function heads(html) {
+  const H = [];
+  for (const m of html.matchAll(/<h([1-6])\b[^>]*>([\s\S]*?)<\/h\1>/gi)) H.push({ at: m.index, end: m.index + m[0].length, text: decode(m[2]) });
+  for (const m of html.matchAll(/<p\b[^>]*>\s*<(strong|b)\b[^>]*>([\s\S]{1,80}?)<\/\1>\s*:?\s*<\/p>/gi)) H.push({ at: m.index, end: m.index + m[0].length, text: decode(m[2]) });
+  return H.filter(h => h.text && h.text.length <= 60).sort((a, b) => a.at - b.at);
+}
+function fromHeadings(html, out) {
+  const H = heads(html), items = (from, to) => { const part = html.slice(from, Math.min(to, from + 30000));
+    let L = [...part.matchAll(/<li\b[^>]*>([\s\S]*?)<\/li>/gi)].map(x => decode(x[1])).filter(Boolean);
+    if (!L.length) L = [...part.matchAll(/<p\b[^>]*>([\s\S]*?)<\/p>/gi)].map(x => decode(x[1]).replace(/^\d+[.)]\s*/, '')).filter(t => t && t.length > 3);
+    return L.slice(0, 60); };
+  const kind = t => { t = t.replace(/:$/, '').trim(); if (/ingredients?\b/i.test(t) && t.length <= 40) return 'ing'; if (STEPW.test(t) && t.length <= 40) return 'step'; return ''; };
+  const parts = [];
+  H.forEach((h, i) => { const k = kind(h.text); if (!k) return; const L = items(h.end, i + 1 < H.length ? H[i + 1].at : html.length); if (L.length) parts.push({ k, name: h.text.replace(/:$/, '').trim(), L }); });
+  if (!out.ings.length) out.ings = parts.filter(x => x.k === 'ing').flatMap(x => x.L).map(parseLine).filter(Boolean).slice(0, 60);
+  if (!out.steps) out.steps = stepText(parts.filter(x => x.k === 'step').map(x => ({ name: x.name, L: x.L })));
+  if (!out.name) { const t = /<h1[^>]*>([\s\S]*?)<\/h1>/i.exec(html) || /<title[^>]*>([\s\S]*?)<\/title>/i.exec(html); out.name = t ? decode(t[1]).replace(/\s*[|–-]\s*Outdoor Eats.*$/i, '').slice(0, 120) : ''; }
+  const w = /Weight per serving/i.exec(html); if (w && out.g == null) { const near = decode(html.slice(Math.max(0, w.index - 600), w.index)); const g = /~?\s*(\d{2,4})\s*g\b(?!.*\d+\s*g\b)/.exec(near); if (g) out.g = +g[1]; }
   return out;
+}
+// steps in parts: a part's name on its own line when there's more than one, or when it says where ("At camp")
+function stepText(P) {
+  const many = P.length > 1;
+  return P.map(p => (many || !/^(steps?|directions?|instructions?|method)$/i.test(p.name) ? p.name + ':\n' : '') + p.L.map((s, i) => (i + 1) + '. ' + s).join('\n')).join('\n').slice(0, 5000);
 }
 module.exports = { parseLine, fromHtml };

@@ -1,7 +1,11 @@
-# Trippin' in the Trees v3.261118 (Android)
+# Trippin' in the Trees v3.261119 (Android)
 
 Plan multi-day hikes from your Suunto routes: campsites, daily distance, climbing and time,
 your own pace, and a PDF for your emergency contact.
+
+## 3.261119
+- Recipe links: steps are found under more kinds of headings (At home, At camp, Directions, Preparation…), bold-line headings like Squarespace pages use, numbered paragraphs as well as lists, and schema.org HowToSection names; when a page's recipe data has no steps, the page's own steps are used.
+- Trip plan PDF: the packing list has one line per person for their food bag; a new **Food packing list** (by person, by day, with check boxes) comes before the shopping list.
 
 ## 3.261118
 - **Scan a barcode** (Pantry): take a picture of the barcode or type the number. Looked up in what your group saved before, then Open Food Facts (only the number leaves the server); the food form opens filled in. Saving a food with its barcode remembers it for everyone on the server. A barcode already in the pantry asks how many to add. Barcodes are read on the phone (ML Kit, bundled model) in the app, and by the browser's own reader where it has one (Chrome on Android and Mac); elsewhere you type the number.
@@ -336,5 +340,5 @@ Map data © OpenStreetMap contributors, SRTM; map style © OpenTopoMap (CC-BY-SA
 ## Updating the planner
 
 The whole planner is one file: `app/src/main/assets/index.html`. Replace it and press Run again.
-Version is set in `app/build.gradle` (`versionName '3.261118'`, `versionCode 3261118`).
+Version is set in `app/build.gradle` (`versionName '3.261119'`, `versionCode 3261119`).
 Scheme: MAJOR.YYMMRR, release count restarts at 01 each month and with each new major version; versionCode = MAJOR × 1,000,000 + YYMMRR. The server image uses the same version.
