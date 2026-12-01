@@ -1,7 +1,12 @@
-# Trippin' in the Trees v3.261115 (Android)
+# Trippin' in the Trees v3.261116 (Android)
 
 Plan multi-day hikes from your Suunto routes: campsites, daily distance, climbing and time,
 your own pace, and a PDF for your emergency contact.
+
+## 3.261116
+- **Plan the meals** (Food tab): one form with Breakfast, Hiking snacks, Lunch, Dinner and Camp snacks; tick the foods you'd like (suggested pantry groups first, Show all foods for the rest) and **Fill the days**. Every day gets enough for the whole party (party size ÷ how many one feeds). Foods take turns at random, using what's in the pantry first and not repeating the day before when there's a choice. Foods marked **Every day** in the pantry (coffee, drink mix) go in each day. Day 1 starts after breakfast and the last day ends before dinner (both can be unticked). Refilling asks before replacing planned meals; your picks are remembered. Each day can still be changed by hand.
+- Meal slots are now Breakfast, Hiking snacks, Lunch, Dinner, Camp snacks (earlier "Snacks" become hiking snacks).
+- Pantry: new **Every day** tick on a food.
 
 ## 3.261115
 - **Food tab shows every day of the trip:** it used one block per imported route, so a single route split by campsites showed only Day 1. It now uses the same days as Day by day (campsites split the route; rest days count), labelled "Waterfalls to Jonas Cutoff" or "Rest day at …".
@@ -317,5 +322,5 @@ Map data © OpenStreetMap contributors, SRTM; map style © OpenTopoMap (CC-BY-SA
 ## Updating the planner
 
 The whole planner is one file: `app/src/main/assets/index.html`. Replace it and press Run again.
-Version is set in `app/build.gradle` (`versionName '3.261115'`, `versionCode 3261115`).
+Version is set in `app/build.gradle` (`versionName '3.261116'`, `versionCode 3261116`).
 Scheme: MAJOR.YYMMRR, release count restarts at 01 each month and with each new major version; versionCode = MAJOR × 1,000,000 + YYMMRR. The server image uses the same version.

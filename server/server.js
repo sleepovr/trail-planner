@@ -393,7 +393,7 @@ async function api(req, res, url) {
     const load = async () => { try { const g = JSON.parse(await fsp.readFile(file, 'utf8')); return g && g.items ? g : { items: {} }; } catch (e) { return { items: {} }; } };
     const num = (v, max, dp) => { if (v === '' || v == null) return null; const n = Number(v); return Number.isFinite(n) && n >= 0 && n < max ? (dp ? Math.round(n * 10) / 10 : Math.round(n)) : null; };
     const clean = (it, id) => { const t = (v, n) => String(v == null ? '' : v).slice(0, n).trim();
-      return { id, name: t(it.name, 200), cat: t(it.cat, 60) || 'Other', g: num(it.g, 1e5), cal: num(it.cal, 1e5), have: num(it.have, 1e5) || 0, feeds: Math.max(0.5, Math.min(20, num(it.feeds, 21, true) || 1)), notes: t(it.notes, 500), updated: Date.now() }; };
+      return { id, name: t(it.name, 200), cat: t(it.cat, 60) || 'Other', g: num(it.g, 1e5), cal: num(it.cal, 1e5), have: num(it.have, 1e5) || 0, feeds: Math.max(0.5, Math.min(20, num(it.feeds, 21, true) || 1)), daily: !!it.daily, notes: t(it.notes, 500), updated: Date.now() }; };
     const key = dir + ':pantry', prev = gearLocks.get(key) || Promise.resolve(); let release; const mine = new Promise(r => release = r); gearLocks.set(key, prev.then(() => mine)); await prev;
     try {
       if (p === '/api/pantry' && req.method === 'GET') return json(res, 200, Object.values((await load()).items).filter(i => !i.deleted));
