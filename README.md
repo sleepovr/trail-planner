@@ -1,7 +1,10 @@
-# Trippin' in the Trees v3.261112 (Android)
+# Trippin' in the Trees v3.261113 (Android)
 
 Plan multi-day hikes from your Suunto routes: campsites, daily distance, climbing and time,
 your own pace, and a PDF for your emergency contact.
+
+## 3.261113
+- **The web page picks up changes from your phone:** when you come back to the tab (and every minute while it's showing), the open trip is checked against the server; parts another device changed are loaded, with a message saying which ("Updated from your other device: dates"). It waits while you're typing or have an edit that isn't saved yet.
 
 ## 3.261112
 - **Sync by parts.** Each trip syncs as four parts: route and nights, dates, safety details and pack, each with its own last-changed time (`data.pu`; `data.sb` = the part times when this copy last came from the server). The server merges every trip save (phone Sync and the server page) part by part (`server/merge.js`), keeps the newer copy of each part and returns the merged trip. Changing the pack on the laptop and the safety details on the phone keeps both. When the same part changed on two devices since the last sync, the most recent change is kept and Sync says so.
@@ -306,5 +309,5 @@ Map data © OpenStreetMap contributors, SRTM; map style © OpenTopoMap (CC-BY-SA
 ## Updating the planner
 
 The whole planner is one file: `app/src/main/assets/index.html`. Replace it and press Run again.
-Version is set in `app/build.gradle` (`versionName '3.261112'`, `versionCode 3261112`).
+Version is set in `app/build.gradle` (`versionName '3.261113'`, `versionCode 3261113`).
 Scheme: MAJOR.YYMMRR, release count restarts at 01 each month and with each new major version; versionCode = MAJOR × 1,000,000 + YYMMRR. The server image uses the same version.
