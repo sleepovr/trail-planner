@@ -31,10 +31,13 @@ function sh(script, args, ms) {   // arguments go in as $1.., never into the scr
 }
 function send(file) {
   return new Promise((ok, no) => {
+    // 20 s to answer; after that the printer may stop taking data for minutes while it prints big colour pages
+    // (it reads more as its memory frees up), so only give up after 10 minutes of nothing
+    let up = false;
     const s = net.connect({ host: PRINTER, port: PPORT, timeout: 20000 });
-    s.on('timeout', () => s.destroy(new Error("the printer didn't answer at " + PRINTER + ':' + PPORT)));
+    s.on('timeout', () => s.destroy(new Error(up ? 'the printer stopped taking the job for 10 minutes' : "the printer didn't answer at " + PRINTER + ':' + PPORT)));
     s.on('error', no);
-    s.on('connect', () => { fs.createReadStream(file).on('error', no).pipe(s); });
+    s.on('connect', () => { up = true; s.setTimeout(600000); fs.createReadStream(file).on('error', no).pipe(s); });
     s.on('close', err => { if (!err) ok(); });
   });
 }
