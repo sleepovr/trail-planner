@@ -10,7 +10,7 @@ RUN mkdir -p /tmp/br /var/spool/lpd/hl3040cn && cd /tmp/br \
     && rm -rf /tmp/br \
     && echo '--- Brother driver files:' && find / -xdev \( -path /proc -o -path /sys \) -prune -o \( -iname '*hl3040cn*' -print \) 2>/dev/null \
     && for d in /opt/brother /usr/local/Brother; do [ -d "$d" ] && chmod -R a+rX "$d"; done; \
-    for f in $(find / -xdev -path '*hl3040cn*/inf/br*rc' 2>/dev/null); do echo "--- $f"; sed -i 's/^PaperType=.*/PaperType=Letter/' "$f"; chmod a+rw "$f"; cat "$f"; done; \
+    for f in $(find / -xdev -path '*hl3040cn*/inf/br*rc' 2>/dev/null); do echo "--- $f"; sed -i 's/^PageSize=.*/PageSize=Letter/' "$f"; chmod a+rw "$f"; cat "$f"; done; \
     chmod -R a+rwX /var/spool/lpd; true
 WORKDIR /app
 COPY print/print.js /app/
