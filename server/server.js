@@ -388,12 +388,20 @@ async function api(req, res, url) {
   }
   // gear closet: one item per id, so a change on one device never overwrites other items
   // camp pantry: one food per id (name, category, grams and calories per unit, how many on hand, how many people one usually feeds)
+  if (p === '/api/food/barcode' && req.method === 'GET') {   // a barcode: what your group saved for it, else Open Food Facts. 60 lookups an hour per person
+    const code = String(url.searchParams.get('code') || ''); if (!/^\d{8,14}$/.test(code)) return json(res, 400, { error: 'A barcode is 8 to 14 digits' });
+    const now = Date.now(), L = (codeLog.get(email) || []).filter(t => now - t < 36e5);
+    if (L.length >= 60) return json(res, 429, { error: "That's a lot of lookups for one hour. Try again a bit later." });
+    L.push(now); codeLog.set(email, L);
+    try { return json(res, 200, await BARCODES.lookup(code)); } catch (e) { return json(res, 502, { error: "Couldn't reach Open Food Facts. Fill in the food yourself; it's remembered for next time." }); }
+  }
   if (p === '/api/pantry' || p.startsWith('/api/pantry/')) {
     const file = path.join(dir, 'pantry.json');
     const load = async () => { try { const g = JSON.parse(await fsp.readFile(file, 'utf8')); return g && g.items ? g : { items: {} }; } catch (e) { return { items: {} }; } };
     const num = (v, max, dp) => { if (v === '' || v == null) return null; const n = Number(v); return Number.isFinite(n) && n >= 0 && n < max ? (dp ? Math.round(n * 10) / 10 : Math.round(n)) : null; };
     const clean = (it, id) => { const t = (v, n) => String(v == null ? '' : v).slice(0, n).trim();
       return { id, name: t(it.name, 200), cat: t(it.cat, 60) || 'Other', g: num(it.g, 1e5), cal: num(it.cal, 1e5), have: num(it.have, 1e5) || 0, feeds: Math.max(0.5, Math.min(20, num(it.feeds, 21, true) || 1)), daily: !!it.daily, notes: t(it.notes, 500), updated: Date.now(),
+        ...(/^\d{8,14}$/.test(String(it.code || '')) ? { code: String(it.code) } : {}),
         ...(it.kind === 'recipe' ? { kind: 'recipe', water: num(it.water, 1e4), steps: t(it.steps, 5000), url: /^https?:\/\//i.test(String(it.url || '')) ? t(it.url, 500) : '',
           ings: (Array.isArray(it.ings) ? it.ings : []).slice(0, 60).map(x => ({ name: t(x && x.name, 100), amt: t(x && x.amt, 60), qty: num(x && x.qty, 1e5, true), unit: t(x && x.unit, 20) })).filter(x => x.name) } : {}) }; };
     const key = dir + ':pantry', prev = gearLocks.get(key) || Promise.resolve(); let release; const mine = new Promise(r => release = r); gearLocks.set(key, prev.then(() => mine)); await prev;
@@ -423,7 +431,9 @@ async function api(req, res, url) {
       if (m4) {
         const id = decodeURIComponent(m4[1]); if (!ID.test(id)) return json(res, 400, { error: 'bad id' });
         const g = await load();
-        if (req.method === 'PUT') { const it = clean(JSON.parse(await readBody(req)), id); if (!it.name) return json(res, 400, { error: 'Give the food a name' }); g.items[id] = it; await writeAtomic(file, JSON.stringify(g)); return json(res, 200, it); }
+        if (req.method === 'PUT') { const it = clean(JSON.parse(await readBody(req)), id); if (!it.name) return json(res, 400, { error: 'Give the food a name' }); g.items[id] = it; await writeAtomic(file, JSON.stringify(g));
+          if (it.code && it.kind !== 'recipe') await BARCODES.remember(it.code, { name: it.name, cat: it.cat, g: it.g, cal: it.cal, src: 'group', by: email });   // the next person who scans it gets this
+          return json(res, 200, it); }
         if (req.method === 'DELETE') { g.items[id] = { id, deleted: true, updated: Date.now() }; await writeAtomic(file, JSON.stringify(g)); return json(res, 200, { ok: true }); }
       }
     } finally { release(); }
@@ -554,6 +564,8 @@ const ROUTING = require('./routing.js')({ DATA, log, UA });
 const OSM = require('./osm.js')({ DATA, log, UA });
 const FRIENDS = require('./friends.js')({ log, UA });
 const WEIGHTS = require('./weights.js')({ DATA, guardedGet, log });
+const BARCODES = require('./barcodes.js')({ DATA, guardedGet, writeAtomic, log });
+const codeLog = new Map();
 const MERGE = require('./merge.js');
 const RECIPES = require('./recipes.js');
 for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => { ROUTING.stop(); process.exit(0); });

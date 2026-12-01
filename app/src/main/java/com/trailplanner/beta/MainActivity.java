@@ -6,6 +6,9 @@ import android.content.ClipData;
 import android.content.ComponentName;
 import android.content.Intent;
 import android.database.Cursor;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.provider.MediaStore;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -23,6 +26,14 @@ import android.webkit.WebViewClient;
 
 import androidx.core.content.FileProvider;
 import androidx.webkit.WebViewAssetLoader;
+
+import com.google.mlkit.vision.barcode.BarcodeScanner;
+import com.google.mlkit.vision.barcode.BarcodeScannerOptions;
+import com.google.mlkit.vision.barcode.BarcodeScanning;
+import com.google.mlkit.vision.barcode.common.Barcode;
+import com.google.mlkit.vision.common.InputImage;
+import com.google.mlkit.vision.text.TextRecognition;
+import com.google.mlkit.vision.text.latin.TextRecognizerOptions;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -60,7 +71,7 @@ public class MainActivity extends Activity {
     private static final String HOME = "https://appassets.androidplatform.net/assets/index.html";
     private static final int PICK_FILE = 42;
     private static final int MAX_BYTES = 25 * 1024 * 1024;
-    private static final String UA = "TrippinInTheTrees/3.261117 (Android; private hiking trip planner; trippininthetrees@gmail.com)";
+    private static final String UA = "TrippinInTheTrees/3.261118 (Android; private hiking trip planner; trippininthetrees@gmail.com)";
     private static final Pattern TILE_PATH = Pattern.compile("^/tiles/(\\d{1,2})/(\\d{1,6})/(\\d{1,6})\\.png$");
     private static final long TILE_REFRESH_MS = 60L * 24 * 3600 * 1000; // re-check a cached tile after 60 days
     // OpenTopoMap is a volunteer-run server: never more than 2 downloads at once
@@ -68,6 +79,7 @@ public class MainActivity extends Activity {
 
     private WebView web;
     private ValueCallback<Uri[]> fileCallback;
+    private Uri cameraUri;   // where the camera app saves a photo the page asked for
     private boolean pageReady = false;
     private final List<String> pendingJs = new ArrayList<>();
     private final ExecutorService io = Executors.newSingleThreadExecutor();
@@ -126,6 +138,34 @@ public class MainActivity extends Activity {
             public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams params) {
                 if (fileCallback != null) fileCallback.onReceiveValue(null);
                 fileCallback = callback;
+                cameraUri = null;
+                String[] types = params.getAcceptTypes();
+                boolean image = types != null && types.length > 0 && types[0] != null && types[0].startsWith("image/");
+                if (image) {
+                    // a photo for the pantry (barcode or label): the camera, or one already taken
+                    try {
+                        File dir = new File(getCacheDir(), "photos");
+                        if (!dir.exists() && !dir.mkdirs()) throw new IOException("no storage");
+                        File[] old = dir.listFiles();
+                        if (old != null) for (File f : old) f.delete();
+                        File photo = new File(dir, "photo" + System.currentTimeMillis() + ".jpg");
+                        cameraUri = FileProvider.getUriForFile(MainActivity.this, getPackageName() + ".files", photo);
+                        Intent cam = new Intent(MediaStore.ACTION_IMAGE_CAPTURE);
+                        cam.putExtra(MediaStore.EXTRA_OUTPUT, cameraUri);
+                        cam.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                        cam.setClipData(ClipData.newRawUri("photo", cameraUri));
+                        Intent gallery = new Intent(Intent.ACTION_GET_CONTENT);
+                        gallery.addCategory(Intent.CATEGORY_OPENABLE);
+                        gallery.setType("image/*");
+                        Intent choose;
+                        if (params.isCaptureEnabled()) choose = cam;
+                        else { choose = Intent.createChooser(gallery, "Take or choose a photo"); choose.putExtra(Intent.EXTRA_INITIAL_INTENTS, new Intent[]{cam}); }
+                        startActivityForResult(choose, PICK_FILE);
+                        return true;
+                    } catch (Exception e) {
+                        cameraUri = null;   // no camera app: fall through to choosing a file
+                    }
+                }
                 Intent pick = new Intent(Intent.ACTION_GET_CONTENT);
                 pick.addCategory(Intent.CATEGORY_OPENABLE);
                 pick.setType("*/*"); // GPX and FIT files often have no proper type on Android
@@ -157,7 +197,10 @@ public class MainActivity extends Activity {
                 Uri[] result = null;
                 if (resultCode == RESULT_OK && data != null && data.getData() != null) {
                     result = new Uri[]{data.getData()};
+                } else if (resultCode == RESULT_OK && cameraUri != null) {
+                    result = new Uri[]{cameraUri};
                 }
+                cameraUri = null;
                 fileCallback.onReceiveValue(result);
                 fileCallback = null;
             }
@@ -344,7 +387,7 @@ public class MainActivity extends Activity {
     }
 
     private Fetched get(String start) throws IOException {
-        return get(start, "Mozilla/5.0 (Linux; Android) TrippinInTheTrees/3.261117");
+        return get(start, "Mozilla/5.0 (Linux; Android) TrippinInTheTrees/3.261118");
     }
 
     private Fetched get(String start, String agent) throws IOException {
@@ -511,7 +554,7 @@ public class MainActivity extends Activity {
                 c.setReadTimeout(60000);
                 c.setRequestMethod(method);
                 c.setRequestProperty("Accept", "application/json");
-                c.setRequestProperty("User-Agent", "TrippinInTheTrees-android/3.261117");
+                c.setRequestProperty("User-Agent", "TrippinInTheTrees-android/3.261118");
                 String ck = CookieManager.getInstance().getCookie(url);
                 if (ck != null) c.setRequestProperty("Cookie", ck);
                 if (body != null && !body.isEmpty()) {
@@ -553,8 +596,51 @@ public class MainActivity extends Activity {
         });
     }
 
+    private BarcodeScanner barcodeScanner;
+    private com.google.mlkit.vision.text.TextRecognizer textReader;
+
+    /** Read a barcode or the text in a photo, on the phone (ML Kit, bundled models). Answers window.__nativeRead(id, ok, text). */
+    private void readImage(final String id, final String mode, final String base64) {
+        runOnUiThread(() -> {
+            try {
+                byte[] data = Base64.decode(base64, Base64.DEFAULT);
+                Bitmap bmp = BitmapFactory.decodeByteArray(data, 0, data.length);
+                if (bmp == null) throw new IOException("not a picture");
+                InputImage img = InputImage.fromBitmap(bmp, 0);
+                if ("barcode".equals(mode)) {
+                    if (barcodeScanner == null) barcodeScanner = BarcodeScanning.getClient(new BarcodeScannerOptions.Builder()
+                            .setBarcodeFormats(Barcode.FORMAT_EAN_13, Barcode.FORMAT_EAN_8, Barcode.FORMAT_UPC_A, Barcode.FORMAT_UPC_E).build());
+                    barcodeScanner.process(img)
+                            .addOnSuccessListener(list -> {
+                                String code = "";
+                                for (Barcode b : list) { String v = b.getRawValue(); if (v != null && v.matches("\\d{8,14}")) { code = v; break; } }
+                                readDone(id, true, code);
+                            })
+                            .addOnFailureListener(e -> readDone(id, false, String.valueOf(e.getMessage())));
+                } else {
+                    if (textReader == null) textReader = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS);
+                    textReader.process(img)
+                            .addOnSuccessListener(t -> readDone(id, true, t.getText()))
+                            .addOnFailureListener(e -> readDone(id, false, String.valueOf(e.getMessage())));
+                }
+            } catch (Exception e) {
+                readDone(id, false, String.valueOf(e.getMessage()));
+            }
+        });
+    }
+
+    private void readDone(String id, boolean ok, String text) {
+        js("window.__nativeRead&&window.__nativeRead(" + JSONObject.quote(id) + "," + ok + "," + JSONObject.quote(text == null ? "" : text) + ")");
+    }
+
     /** Methods the page can call as window.AndroidBridge.* */
     private class Bridge {
+        /** mode is "barcode" or "text"; base64 is a JPEG the page has already shrunk or cropped */
+        @JavascriptInterface
+        public void readImage(String id, String mode, String base64) {
+            MainActivity.this.readImage(id, mode, base64);
+        }
+
         @JavascriptInterface
         public void saveFile(String name, String base64, String mime) {
             try {

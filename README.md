@@ -1,7 +1,15 @@
-# Trippin' in the Trees v3.261117 (Android)
+# Trippin' in the Trees v3.261118 (Android)
 
 Plan multi-day hikes from your Suunto routes: campsites, daily distance, climbing and time,
 your own pace, and a PDF for your emergency contact.
+
+## 3.261118
+- **Scan a barcode** (Pantry): take a picture of the barcode or type the number. Looked up in what your group saved before, then Open Food Facts (only the number leaves the server); the food form opens filled in. Saving a food with its barcode remembers it for everyone on the server. A barcode already in the pantry asks how many to add. Barcodes are read on the phone (ML Kit, bundled model) in the app, and by the browser's own reader where it has one (Chrome on Android and Mac); elsewhere you type the number.
+- **Read it from the label** (food form): photo of the package, tap a field (name, calories per serving, servings, package weight), drag a box over it; the app reads the text on the phone and fills the form (calories × servings). The photo isn't sent anywhere. On the web page you type what's in the box.
+- **Who carries it** (Food tab): food shared between the party's packs: meals evenly by weight, all drinks in one pack, all hiking snacks in one pack, camp snacks shared out; Move and Split it again evenly. Food counts on the Pack tab (new Food column), the Trip plan PDF's pack weight, and each person's packing list.
+- **Plan the meals:** recipes go on the first days, each one once.
+- **Trip plan PDF:** shopping list at the end (food to buy and recipe ingredients, with check boxes). Pack weight heading no longer splits from its table.
+- Android: camera for pantry photos (camera app, no camera permission), ML Kit barcode-scanning 17.3.0 and text-recognition 16.0.1. Server: `GET /api/food/barcode?code=` (60 an hour per person), `server/barcodes.js`, `DATA/barcodes.json`; pantry items keep `code`.
 
 ## 3.261117
 - **Recipes:** a pantry food made from ingredients (name, category, one batch feeds, calories and packed weight per batch, ingredients with amounts, water to cook, link, steps). Three ways in: **Add a recipe** and type the ingredients; paste the ingredient list ("Bacon - 4 strips", "Pickled Jalapeños - 1/4 C / 30 g"); or paste a recipe link and **Read it** (the server reads schema.org Recipe data or the page's Ingredients / Steps lists; you check it and add calories before saving). Water lines become the recipe's water, not an ingredient.
@@ -328,5 +336,5 @@ Map data © OpenStreetMap contributors, SRTM; map style © OpenTopoMap (CC-BY-SA
 ## Updating the planner
 
 The whole planner is one file: `app/src/main/assets/index.html`. Replace it and press Run again.
-Version is set in `app/build.gradle` (`versionName '3.261117'`, `versionCode 3261117`).
+Version is set in `app/build.gradle` (`versionName '3.261118'`, `versionCode 3261118`).
 Scheme: MAJOR.YYMMRR, release count restarts at 01 each month and with each new major version; versionCode = MAJOR × 1,000,000 + YYMMRR. The server image uses the same version.

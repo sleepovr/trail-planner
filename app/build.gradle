@@ -10,8 +10,8 @@ android {
         applicationId 'com.trippinintrees.app'
         minSdk 26
         targetSdk 34
-        versionCode 3261117
-        versionName '3.261117'
+        versionCode 3261118
+        versionName '3.261118'
     }
 
     // Private release key. The keystore file is in the repo but locked with a
@@ -43,6 +43,9 @@ android {
 dependencies {
     implementation 'androidx.core:core:1.13.1'
     implementation 'androidx.webkit:webkit:1.11.0'
+    // on-device reading of food barcodes and label text (bundled models: nothing is sent anywhere)
+    implementation 'com.google.mlkit:barcode-scanning:17.3.0'
+    implementation 'com.google.mlkit:text-recognition:16.0.1'
 }
 
 // Bundle the PDF library inside the app so PDF export works with no signal.
