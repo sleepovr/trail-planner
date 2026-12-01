@@ -46,6 +46,8 @@ dependencies {
     // on-device reading of food barcodes and label text (bundled models: nothing is sent anywhere)
     implementation 'com.google.mlkit:barcode-scanning:17.3.0'
     implementation 'com.google.mlkit:text-recognition:16.0.1'
+    // ML Kit brings old kotlin-stdlib-jdk7/jdk8 parts that clash with the newer kotlin-stdlib from androidx: line them up
+    implementation platform('org.jetbrains.kotlin:kotlin-bom:1.8.22')
 }
 
 // Bundle the PDF library inside the app so PDF export works with no signal.
