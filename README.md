@@ -1,7 +1,10 @@
-# Trippin' in the Trees v3.261114 (Android)
+# Trippin' in the Trees v3.261115 (Android)
 
 Plan multi-day hikes from your Suunto routes: campsites, daily distance, climbing and time,
 your own pace, and a PDF for your emergency contact.
+
+## 3.261115
+- **Food tab shows every day of the trip:** it used one block per imported route, so a single route split by campsites showed only Day 1. It now uses the same days as Day by day (campsites split the route; rest days count), labelled "Waterfalls to Jonas Cutoff" or "Rest day at …".
 
 ## 3.261114
 - **Camp pantry** (Pantry tab, signed in to a server): foods with category, calories and weight each, how many on hand, and how many people one usually feeds (by experience, not the package). Add, edit, remove, search; **Import a list** reads a CSV like the Camping Food List (name, On Hand, Weight gr, Calories; groups split by blank rows, categories guessed: Breakfast, Lunch, Dinner, Snacks, Drinks, Extras) with a preview, Undo this import and Empty the pantry. Server: `GET /api/pantry`, `PUT/DELETE /api/pantry/:id`, `POST /api/pantry/import`, `DELETE /api/pantry?batch=|all=1` (`pantry.json`).
@@ -314,5 +317,5 @@ Map data © OpenStreetMap contributors, SRTM; map style © OpenTopoMap (CC-BY-SA
 ## Updating the planner
 
 The whole planner is one file: `app/src/main/assets/index.html`. Replace it and press Run again.
-Version is set in `app/build.gradle` (`versionName '3.261114'`, `versionCode 3261114`).
+Version is set in `app/build.gradle` (`versionName '3.261115'`, `versionCode 3261115`).
 Scheme: MAJOR.YYMMRR, release count restarts at 01 each month and with each new major version; versionCode = MAJOR × 1,000,000 + YYMMRR. The server image uses the same version.
