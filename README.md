@@ -1,7 +1,11 @@
-# Trippin' in the Trees v3.261120 (Android)
+# Trippin' in the Trees v3.261201 (Android)
 
 Plan multi-day hikes from your Suunto routes: campsites, daily distance, climbing and time,
 your own pace, and a PDF for your emergency contact.
+
+## 3.261201
+- Print helper: Brother's driver now prints on Letter paper (its setting is `PageSize`, which defaulted to A4).
+- Version numbers back on the plan (YYMM from the release date). 3.261117 to 3.261120 were released on 1 Dec 2026 under November's number.
 
 ## 3.261120
 - **Print at home** (server owner only): *Print trip plan at home* and *Print emergency PDF at home* on the Plan tab, shown when the server has a printer set up. The PDF is made on the phone or web page, sent to the server, and printed by the new print helper container on the home network; the app follows the job until it's printed.
@@ -345,5 +349,5 @@ Map data © OpenStreetMap contributors, SRTM; map style © OpenTopoMap (CC-BY-SA
 ## Updating the planner
 
 The whole planner is one file: `app/src/main/assets/index.html`. Replace it and press Run again.
-Version is set in `app/build.gradle` (`versionName '3.261120'`, `versionCode 3261120`).
+Version is set in `app/build.gradle` (`versionName '3.261201'`, `versionCode 3261201`).
 Scheme: MAJOR.YYMMRR, release count restarts at 01 each month and with each new major version; versionCode = MAJOR × 1,000,000 + YYMMRR. The server image uses the same version.

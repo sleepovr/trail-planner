@@ -71,7 +71,7 @@ public class MainActivity extends Activity {
     private static final String HOME = "https://appassets.androidplatform.net/assets/index.html";
     private static final int PICK_FILE = 42;
     private static final int MAX_BYTES = 25 * 1024 * 1024;
-    private static final String UA = "TrippinInTheTrees/3.261120 (Android; private hiking trip planner; trippininthetrees@gmail.com)";
+    private static final String UA = "TrippinInTheTrees/3.261201 (Android; private hiking trip planner; trippininthetrees@gmail.com)";
     private static final Pattern TILE_PATH = Pattern.compile("^/tiles/(\\d{1,2})/(\\d{1,6})/(\\d{1,6})\\.png$");
     private static final long TILE_REFRESH_MS = 60L * 24 * 3600 * 1000; // re-check a cached tile after 60 days
     // OpenTopoMap is a volunteer-run server: never more than 2 downloads at once
@@ -387,7 +387,7 @@ public class MainActivity extends Activity {
     }
 
     private Fetched get(String start) throws IOException {
-        return get(start, "Mozilla/5.0 (Linux; Android) TrippinInTheTrees/3.261120");
+        return get(start, "Mozilla/5.0 (Linux; Android) TrippinInTheTrees/3.261201");
     }
 
     private Fetched get(String start, String agent) throws IOException {
@@ -554,7 +554,7 @@ public class MainActivity extends Activity {
                 c.setReadTimeout(60000);
                 c.setRequestMethod(method);
                 c.setRequestProperty("Accept", "application/json");
-                c.setRequestProperty("User-Agent", "TrippinInTheTrees-android/3.261120");
+                c.setRequestProperty("User-Agent", "TrippinInTheTrees-android/3.261201");
                 String ck = CookieManager.getInstance().getCookie(url);
                 if (ck != null) c.setRequestProperty("Cookie", ck);
                 if (body != null && !body.isEmpty()) {
