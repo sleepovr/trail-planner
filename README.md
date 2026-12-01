@@ -1,7 +1,13 @@
-# Trippin' in the Trees v3.261116 (Android)
+# Trippin' in the Trees v3.261117 (Android)
 
 Plan multi-day hikes from your Suunto routes: campsites, daily distance, climbing and time,
 your own pace, and a PDF for your emergency contact.
+
+## 3.261117
+- **Recipes:** a pantry food made from ingredients (name, category, one batch feeds, calories and packed weight per batch, ingredients with amounts, water to cook, link, steps). Three ways in: **Add a recipe** and type the ingredients; paste the ingredient list ("Bacon - 4 strips", "Pickled Jalapeños - 1/4 C / 30 g"); or paste a recipe link and **Read it** (the server reads schema.org Recipe data or the page's Ingredients / Steps lists; you check it and add calories before saving). Water lines become the recipe's water, not an ingredient.
+- Recipes are always available in meal plans. On the Food tab each planned recipe shows the water it needs and opens to its ingredients and steps; **Shopping list for your recipes** lists every ingredient times how often it's made, adding up matching ingredients across recipes when the units match.
+- **Clear the meal plan** (tap twice) on the Food tab.
+- Server: `POST /api/pantry/recipe {url}` (public pages only, 2 MB, 12 s), `server/recipes.js`; recipe fields stored on pantry items (`kind: 'recipe'`, `ings`, `water`, `steps`, `url`).
 
 ## 3.261116
 - **Plan the meals** (Food tab): one form with Breakfast, Hiking snacks, Lunch, Dinner and Camp snacks; tick the foods you'd like (suggested pantry groups first, Show all foods for the rest) and **Fill the days**. Every day gets enough for the whole party (party size ÷ how many one feeds). Foods take turns at random, using what's in the pantry first and not repeating the day before when there's a choice. Foods marked **Every day** in the pantry (coffee, drink mix) go in each day. Day 1 starts after breakfast and the last day ends before dinner (both can be unticked). Refilling asks before replacing planned meals; your picks are remembered. Each day can still be changed by hand.
@@ -322,5 +328,5 @@ Map data © OpenStreetMap contributors, SRTM; map style © OpenTopoMap (CC-BY-SA
 ## Updating the planner
 
 The whole planner is one file: `app/src/main/assets/index.html`. Replace it and press Run again.
-Version is set in `app/build.gradle` (`versionName '3.261116'`, `versionCode 3261116`).
+Version is set in `app/build.gradle` (`versionName '3.261117'`, `versionCode 3261117`).
 Scheme: MAJOR.YYMMRR, release count restarts at 01 each month and with each new major version; versionCode = MAJOR × 1,000,000 + YYMMRR. The server image uses the same version.

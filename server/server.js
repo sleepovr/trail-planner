@@ -393,7 +393,9 @@ async function api(req, res, url) {
     const load = async () => { try { const g = JSON.parse(await fsp.readFile(file, 'utf8')); return g && g.items ? g : { items: {} }; } catch (e) { return { items: {} }; } };
     const num = (v, max, dp) => { if (v === '' || v == null) return null; const n = Number(v); return Number.isFinite(n) && n >= 0 && n < max ? (dp ? Math.round(n * 10) / 10 : Math.round(n)) : null; };
     const clean = (it, id) => { const t = (v, n) => String(v == null ? '' : v).slice(0, n).trim();
-      return { id, name: t(it.name, 200), cat: t(it.cat, 60) || 'Other', g: num(it.g, 1e5), cal: num(it.cal, 1e5), have: num(it.have, 1e5) || 0, feeds: Math.max(0.5, Math.min(20, num(it.feeds, 21, true) || 1)), daily: !!it.daily, notes: t(it.notes, 500), updated: Date.now() }; };
+      return { id, name: t(it.name, 200), cat: t(it.cat, 60) || 'Other', g: num(it.g, 1e5), cal: num(it.cal, 1e5), have: num(it.have, 1e5) || 0, feeds: Math.max(0.5, Math.min(20, num(it.feeds, 21, true) || 1)), daily: !!it.daily, notes: t(it.notes, 500), updated: Date.now(),
+        ...(it.kind === 'recipe' ? { kind: 'recipe', water: num(it.water, 1e4), steps: t(it.steps, 5000), url: /^https?:\/\//i.test(String(it.url || '')) ? t(it.url, 500) : '',
+          ings: (Array.isArray(it.ings) ? it.ings : []).slice(0, 60).map(x => ({ name: t(x && x.name, 100), amt: t(x && x.amt, 60), qty: num(x && x.qty, 1e5, true), unit: t(x && x.unit, 20) })).filter(x => x.name) } : {}) }; };
     const key = dir + ':pantry', prev = gearLocks.get(key) || Promise.resolve(); let release; const mine = new Promise(r => release = r); gearLocks.set(key, prev.then(() => mine)); await prev;
     try {
       if (p === '/api/pantry' && req.method === 'GET') return json(res, 200, Object.values((await load()).items).filter(i => !i.deleted));
@@ -402,6 +404,13 @@ async function api(req, res, url) {
         const g = await load(); let removed = 0; const now = Date.now();
         for (const [id, it] of Object.entries(g.items)) if (!it.deleted && (all || it.batch === batch)) { g.items[id] = { id, deleted: true, updated: now }; removed++; }
         await writeAtomic(file, JSON.stringify(g)); return json(res, 200, { removed });
+      }
+      if (p === '/api/pantry/recipe' && req.method === 'POST') {   // read a recipe page; nothing is saved until you check it and tap Save
+        const b = JSON.parse(await readBody(req)); const u = String(b.url || '').trim();
+        if (!/^https?:\/\/[^\s]+$/i.test(u) || u.length > 500) return json(res, 400, { error: 'Paste the full link to the recipe page' });
+        try { const r = await guardedGet(u, { max: 2e6, timeout: 12000, accept: 'text/html' }); if (!/html/i.test(r.type)) return json(res, 422, { error: "That link isn't a web page" });
+          const out = RECIPES.fromHtml(r.body.toString('utf8'), r.finalUrl); if (!out.ings.length) return json(res, 422, { error: "No ingredient list found on that page. Paste the ingredients instead." }); return json(res, 200, out);
+        } catch (e) { return json(res, 502, { error: "Couldn't read that page: " + e.message }); }
       }
       if (p === '/api/pantry/import' && req.method === 'POST') {
         const b = JSON.parse(await readBody(req)); if (!Array.isArray(b.items)) return json(res, 400, { error: 'items needed' });
@@ -546,5 +555,6 @@ const OSM = require('./osm.js')({ DATA, log, UA });
 const FRIENDS = require('./friends.js')({ log, UA });
 const WEIGHTS = require('./weights.js')({ DATA, guardedGet, log });
 const MERGE = require('./merge.js');
+const RECIPES = require('./recipes.js');
 for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => { ROUTING.stop(); process.exit(0); });
 server.listen(PORT, () => log(`Trippin' in the Trees server ${VERSION} on port ${PORT}; data in ${DATA}; ${CF_TEAM ? 'Cloudflare Access: ' + CF_TEAM : 'Cloudflare Access not set'}${LOCAL_USER ? '; home-network user: ' + LOCAL_USER : ''}`));
