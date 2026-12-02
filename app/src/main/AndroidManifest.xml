@@ -5,6 +5,9 @@
     <!-- trip reminders two days before a trip -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- the trail screen shows where you are on the route (GPS, works without signal) -->
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
 
     <!-- to open the camera app for pantry photos (barcode, label) -->
     <queries>

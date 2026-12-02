@@ -1,7 +1,13 @@
-# Trippin' in the Trees v3.261206 (Android)
+# Trippin' in the Trees v3.261207 (Android)
 
 Plan multi-day hikes from your Suunto routes: campsites, daily distance, climbing and time,
 your own pace, and a PDF for your emergency contact.
+
+## 3.261207
+- **Trail screen** (works without signal on the phone): opens on Start trip; **Trail** button in the bottom bar while a trip is under way; dark while open. Tabs: **Today** (tonight's camp and site, distance, climb, time with breaks, how far is left from your last GPS fix, sunrise / likely arrival / sunset, notes for the day), **Map** (saved topo, the route with today's part bold, camps, your GPS position and accuracy; GPS runs only while the map is open), **Meals** (the day's food, recipe ingredients, steps and water; tick what you ate), **Emergency** (call 911 / SOS, overdue time, contact, park numbers, satellite messengers, ways out with distance by the route, vehicle, party and medical notes). ‹ › for other days.
+- **Get ready for the trail** (Plan tab, phone signed in): copies the map along the route (zoom 12–15, a corridor around the track) from your server's tile cache onto the phone, refreshes the pantry and recipes, and shows a checklist. Only tiles the server already has are copied (`/tiles/z/x/y.png?cached=1`): nothing extra is downloaded from OpenTopoMap.
+- Finished trip: food not ticked as eaten is filled in as came home; after finishing, the phone syncs.
+- Android: location permission for the trail map (asked when the map first opens); map tiles aren't waited on when there's no network.
 
 ## 3.261206
 - Category in the gear, food and recipe forms is a real drop-down with the whole list (it only showed matches for what was typed, and on a phone the suggestion list fought the keyboard for space). "New category…" opens a box to type a new one.
@@ -368,5 +374,5 @@ Map data © OpenStreetMap contributors, SRTM; map style © OpenTopoMap (CC-BY-SA
 ## Updating the planner
 
 The whole planner is one file: `app/src/main/assets/index.html`. Replace it and press Run again.
-Version is set in `app/build.gradle` (`versionName '3.261206'`, `versionCode 3261206`).
+Version is set in `app/build.gradle` (`versionName '3.261207'`, `versionCode 3261207`).
 Scheme: MAJOR.YYMMRR, release count restarts at 01 each month and with each new major version; versionCode = MAJOR × 1,000,000 + YYMMRR. The server image uses the same version.

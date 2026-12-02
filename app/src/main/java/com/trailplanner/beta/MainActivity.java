@@ -71,7 +71,7 @@ public class MainActivity extends Activity {
     private static final String HOME = "https://appassets.androidplatform.net/assets/index.html";
     private static final int PICK_FILE = 42;
     private static final int MAX_BYTES = 25 * 1024 * 1024;
-    private static final String UA = "TrippinInTheTrees/3.261206 (Android; private hiking trip planner; trippininthetrees@gmail.com)";
+    private static final String UA = "TrippinInTheTrees/3.261207 (Android; private hiking trip planner; trippininthetrees@gmail.com)";
     private static final Pattern TILE_PATH = Pattern.compile("^/tiles/(\\d{1,2})/(\\d{1,6})/(\\d{1,6})\\.png$");
     private static final long TILE_REFRESH_MS = 60L * 24 * 3600 * 1000; // re-check a cached tile after 60 days
     // OpenTopoMap is a volunteer-run server: never more than 2 downloads at once
@@ -79,7 +79,9 @@ public class MainActivity extends Activity {
 
     private WebView web;
     private ValueCallback<Uri[]> fileCallback;
-    private Uri cameraUri;   // where the camera app saves a photo the page asked for
+    private Uri cameraUri;
+    private String geoOrigin;
+    private android.webkit.GeolocationPermissions.Callback geoCallback;   // where the camera app saves a photo the page asked for
     private boolean pageReady = false;
     private final List<String> pendingJs = new ArrayList<>();
     private final ExecutorService io = Executors.newSingleThreadExecutor();
@@ -93,6 +95,7 @@ public class MainActivity extends Activity {
         setContentView(web);
 
         WebSettings s = web.getSettings();
+        s.setGeolocationEnabled(true);
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
         s.setDatabaseEnabled(true);
@@ -134,6 +137,19 @@ public class MainActivity extends Activity {
         });
 
         web.setWebChromeClient(new WebChromeClient() {
+            // the trail screen's map asks for the phone's position (GPS works without signal)
+            @Override
+            public void onGeolocationPermissionsShowPrompt(String origin, android.webkit.GeolocationPermissions.Callback callback) {
+                if (origin == null || !origin.startsWith("https://appassets.androidplatform.net")) { callback.invoke(origin, false, false); return; }
+                if (checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                    callback.invoke(origin, true, false);
+                    return;
+                }
+                geoOrigin = origin;
+                geoCallback = callback;
+                requestPermissions(new String[]{android.Manifest.permission.ACCESS_FINE_LOCATION, android.Manifest.permission.ACCESS_COARSE_LOCATION}, 78);
+            }
+
             @Override
             public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams params) {
                 if (fileCallback != null) fileCallback.onReceiveValue(null);
@@ -191,6 +207,17 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    public void onRequestPermissionsResult(int code, String[] perms, int[] results) {
+        super.onRequestPermissionsResult(code, perms, results);
+        if (code == 78 && geoCallback != null) {
+            boolean ok = false;
+            for (int r : results) if (r == android.content.pm.PackageManager.PERMISSION_GRANTED) ok = true;
+            geoCallback.invoke(geoOrigin, ok, false);
+            geoCallback = null;
+        }
+    }
+
+    @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         if (requestCode == PICK_FILE) {
             if (fileCallback != null) {
@@ -235,6 +262,7 @@ public class MainActivity extends Activity {
         File f = new File(getFilesDir(), "tiles/" + z + "/" + x + "/" + y + ".png");
         boolean fresh = f.exists() && System.currentTimeMillis() - f.lastModified() < TILE_REFRESH_MS;
         if (fresh) return fileResponse(f);
+        if (!online()) return f.exists() ? fileResponse(f) : notFound();   // on the trail: no waiting on a network that isn't there
         byte[] data = null;
         try {
             tileSlots.acquire();
@@ -271,6 +299,70 @@ public class MainActivity extends Activity {
         }
         if (f.exists()) return fileResponse(f); // offline: an old tile beats no tile
         return notFound();
+    }
+
+    private boolean online() {
+        try {
+            android.net.ConnectivityManager cm = (android.net.ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE);
+            return cm == null || cm.getActiveNetwork() != null;
+        } catch (Exception e) {
+            return true;
+        }
+    }
+
+    /** Get ready for the trail: copy map pieces along a route from your server's cache onto the phone (only ones the server
+     *  already has: nothing extra is fetched from OpenTopoMap). Reports window.__tilesProgress(id, done, saved, missing, total). */
+    void prefetchTiles(final String id, final String base, final String list) {
+        new Thread(() -> {
+            int done = 0, saved = 0, missing = 0, total = 0;
+            try {
+                if (base == null || !base.startsWith("https://")) throw new IOException("only https");
+                JSONArray a = new JSONArray(list);
+                total = a.length();
+                ExecutorService pool = Executors.newFixedThreadPool(4);
+                java.util.List<java.util.concurrent.Future<Integer>> jobs = new java.util.ArrayList<>();
+                for (int k = 0; k < a.length() && k < 6000; k++) {
+                    JSONArray t = a.getJSONArray(k);
+                    final int z = t.getInt(0); final long x = t.getLong(1), y = t.getLong(2);
+                    jobs.add(pool.submit(() -> {
+                        if (z < 0 || z > 17 || x < 0 || y < 0 || x >= (1L << z) || y >= (1L << z)) return 2;
+                        File f = new File(getFilesDir(), "tiles/" + z + "/" + x + "/" + y + ".png");
+                        if (f.exists() && System.currentTimeMillis() - f.lastModified() < TILE_REFRESH_MS) return 1;
+                        HttpURLConnection c = (HttpURLConnection) new URL(base + "/tiles/" + z + "/" + x + "/" + y + ".png?cached=1").openConnection();
+                        c.setInstanceFollowRedirects(false);
+                        c.setConnectTimeout(10000);
+                        c.setReadTimeout(20000);
+                        c.setRequestProperty("User-Agent", "TrippinInTheTrees-android/3.261207");
+                        String ck = CookieManager.getInstance().getCookie(base);
+                        if (ck != null) c.setRequestProperty("Cookie", ck);
+                        int code = c.getResponseCode();
+                        if (code != 200) { c.disconnect(); return 2; }
+                        byte[] data;
+                        try (InputStream in = c.getInputStream()) { data = readAll(in); }
+                        c.disconnect();
+                        if (data.length < 8 || data[1] != 'P' || data[2] != 'N' || data[3] != 'G') return 2;
+                        File dir = f.getParentFile();
+                        if (dir == null || !(dir.exists() || dir.mkdirs())) return 2;
+                        File tmp = new File(dir, y + "." + Thread.currentThread().getId() + ".tmp");
+                        try (FileOutputStream out = new FileOutputStream(tmp)) { out.write(data); }
+                        if (!tmp.renameTo(f)) { tmp.delete(); return 2; }
+                        return 1;
+                    }));
+                }
+                pool.shutdown();
+                for (java.util.concurrent.Future<Integer> j : jobs) {
+                    int r;
+                    try { r = j.get(); } catch (Exception e) { r = 2; }
+                    done++;
+                    if (r == 1) saved++; else missing++;
+                    if (done % 25 == 0 || done == jobs.size())
+                        js("window.__tilesProgress&&window.__tilesProgress(" + JSONObject.quote(id) + "," + done + "," + saved + "," + missing + "," + total + ")");
+                }
+                if (jobs.isEmpty()) js("window.__tilesProgress&&window.__tilesProgress(" + JSONObject.quote(id) + ",0,0,0,0)");
+            } catch (Exception e) {
+                js("window.__tilesProgress&&window.__tilesProgress(" + JSONObject.quote(id) + "," + done + "," + saved + "," + (total - saved) + "," + total + "," + JSONObject.quote(String.valueOf(e.getMessage())) + ")");
+            }
+        }).start();
     }
 
     private WebResourceResponse fileResponse(File f) {
@@ -392,7 +484,7 @@ public class MainActivity extends Activity {
     }
 
     private Fetched get(String start) throws IOException {
-        return get(start, "Mozilla/5.0 (Linux; Android) TrippinInTheTrees/3.261206");
+        return get(start, "Mozilla/5.0 (Linux; Android) TrippinInTheTrees/3.261207");
     }
 
     private Fetched get(String start, String agent) throws IOException {
@@ -559,7 +651,7 @@ public class MainActivity extends Activity {
                 c.setReadTimeout(60000);
                 c.setRequestMethod(method);
                 c.setRequestProperty("Accept", "application/json");
-                c.setRequestProperty("User-Agent", "TrippinInTheTrees-android/3.261206");
+                c.setRequestProperty("User-Agent", "TrippinInTheTrees-android/3.261207");
                 String ck = CookieManager.getInstance().getCookie(url);
                 if (ck != null) c.setRequestProperty("Cookie", ck);
                 if (body != null && !body.isEmpty()) {
@@ -640,6 +732,12 @@ public class MainActivity extends Activity {
 
     /** Methods the page can call as window.AndroidBridge.* */
     private class Bridge {
+        /** list: JSON array of [z, x, y]; copied from base (your server) into the phone's map cache */
+        @JavascriptInterface
+        public void prefetchTiles(String id, String base, String list) {
+            MainActivity.this.prefetchTiles(id, base, list);
+        }
+
         /** trips with start dates, as a JSON array of {id, name, start}; replaces the reminders set before */
         @JavascriptInterface
         public void setReminders(String list) {

@@ -557,6 +557,10 @@ const server = http.createServer(async (req, res) => {
       await whoIs(req); // tiles are for signed-in people only
       const [z, x, y] = t.slice(1).map(Number);
       if (z > 17 || x >= 2 ** z || y >= 2 ** z) return send(res, 404, 'no tile', 'text/plain');
+      if (url.searchParams.get('cached') === '1') {   // Get ready for the trail: only what this server already has, never a new OpenTopoMap download
+        try { return send(res, 200, await fsp.readFile(path.join(DATA, 'tiles', String(z), String(x), y + '.png')), 'image/png', { 'Cache-Control': 'no-store' }); }
+        catch (e) { return send(res, 404, 'not cached', 'text/plain', { 'Cache-Control': 'no-store' }); }
+      }
       try { return send(res, 200, await tile(z, x, y), 'image/png', { 'Cache-Control': 'private, max-age=604800' }); }
       catch (e) { tileFail(`${z}/${x}/${y}`, e); return send(res, 503, 'tile unavailable', 'text/plain', { 'Retry-After': '5', 'Cache-Control': 'no-store' }); }
     }
