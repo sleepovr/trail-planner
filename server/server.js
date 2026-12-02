@@ -86,6 +86,15 @@ async function writeAtomic(file, text) {
   await fsp.rename(tmp, file);
 }
 
+// a recipe as stored (shared recipes; pantry recipes use the same fields)
+function cleanRecipe(it, id) {
+  const t = (v, n) => String(v == null ? '' : v).slice(0, n).trim();
+  const num = (v, max, dp) => { if (v === '' || v == null) return null; const n = Number(v); return Number.isFinite(n) && n >= 0 && n < max ? (dp ? Math.round(n * 10) / 10 : Math.round(n)) : null; };
+  return { id, kind: 'recipe', name: t(it.name, 200), cat: t(it.cat, 60) || 'Dinner', g: num(it.g, 1e5), cal: num(it.cal, 1e5), feeds: Math.max(0.5, Math.min(20, num(it.feeds, 21, true) || 1)),
+    water: num(it.water, 1e4), steps: t(it.steps, 5000), url: /^https?:\/\//i.test(String(it.url || '')) ? t(it.url, 500) : '', notes: t(it.notes, 500), updated: Date.now(),
+    ings: (Array.isArray(it.ings) ? it.ings : []).slice(0, 60).map(x => ({ name: t(x && x.name, 100), amt: t(x && x.amt, 60), qty: num(x && x.qty, 1e5, true), unit: t(x && x.unit, 20) })).filter(x => x.name) };
+}
+
 // ---------- outside fetches ----------
 function isPrivate(ip) {
   if (net.isIPv4(ip)) {
@@ -414,6 +423,23 @@ async function api(req, res, url) {
     if (L.length >= 60) return json(res, 429, { error: "That's a lot of lookups for one hour. Try again a bit later." });
     L.push(now); codeLog.set(email, L);
     try { return json(res, 200, await BARCODES.lookup(code)); } catch (e) { return json(res, 502, { error: "Couldn't reach Open Food Facts. Fill in the food yourself; it's remembered for next time." }); }
+  }
+  if (p === '/api/recipes' || p.startsWith('/api/recipes/')) {   // recipes shared with everyone on this server; the person who added one, or the owner, can change it
+    const file = path.join(DATA, 'recipes.json'), admin = !!ADMIN && email === ADMIN;
+    const load = async () => { try { const g = JSON.parse(await fsp.readFile(file, 'utf8')); return g && g.items ? g : { items: {} }; } catch (e) { return { items: {} }; } };
+    const show = r => { const { owner, ...rest } = r; return { ...rest, shared: true, mine: owner === email, canEdit: owner === email || admin }; };
+    const prev = gearLocks.get('recipes') || Promise.resolve(); let release; const mine = new Promise(x => release = x); gearLocks.set('recipes', prev.then(() => mine)); await prev;
+    try {
+      if (p === '/api/recipes' && req.method === 'GET') return json(res, 200, Object.values((await load()).items).map(show));
+      const id = decodeURIComponent(p.slice('/api/recipes/'.length)); if (!/^[A-Za-z0-9_-]{1,60}$/.test(id)) return json(res, 400, { error: 'bad id' });
+      const g = await load(), had = g.items[id];
+      if (had && had.owner !== email && !admin) return json(res, 403, { error: 'Only the person who added this recipe, or the server owner, can change it' });
+      if (req.method === 'PUT') { const it = cleanRecipe(JSON.parse(await readBody(req) || '{}'), id); if (!it.name) return json(res, 400, { error: 'Give the recipe a name' }); if (!it.ings.length) return json(res, 400, { error: 'Add at least one ingredient' });
+        it.owner = had ? had.owner : email; it.by = had ? had.by : String(email).split('@')[0].slice(0, 40); it.added = had ? had.added : Date.now();
+        g.items[id] = it; await writeAtomic(file, JSON.stringify(g)); return json(res, 200, show(it)); }
+      if (req.method === 'DELETE') { if (!had) return json(res, 404, { error: 'No such recipe' }); delete g.items[id]; await writeAtomic(file, JSON.stringify(g)); return json(res, 200, { ok: true }); }
+      return json(res, 405, { error: 'method' });
+    } finally { release(); }
   }
   if (p === '/api/pantry' || p.startsWith('/api/pantry/')) {
     const file = path.join(dir, 'pantry.json');
