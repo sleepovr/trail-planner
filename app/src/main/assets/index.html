@@ -199,11 +199,6 @@ body:not(.ontrip) .ttabs,body:not(.ontrip) #tripbtns,body:not(.ontrip) #tname,bo
       <input id="gpsin" placeholder="Add camp by GPS: 51.2213, -115.6401" aria-label="Camp GPS coordinates" inputmode="decimal">
       <button type="submit">Add</button>
     </form>
-    <div class="btns" id="splitrow" style="margin-top:10px">
-      <select id="ndays" aria-label="Number of days" style="width:auto"></select>
-      <button id="auto">Split evenly</button>
-    </div>
-    <p class="note" id="splitnote">Split evenly places camps so each day has similar effort (distance plus climbing).</p>
     <div id="poibox" hidden><h3 style="margin-top:14px">Points of interest</h3><div id="pois"></div><p class="note" style="margin:6px 0 0">Shown on the map and listed on both PDFs. Unnamed points are left off.</p></div>
   </aside>
 </div></section>
@@ -1449,11 +1444,9 @@ function drawSide(){
   if(!t.length){$('stats').innerHTML='';$('camps').innerHTML='<p class="note">Load a route to start adding nights.</p>';return}
   const a=seg(0,t.length-1),dd=days();
   $('stats').innerHTML=[[fd(a.dist),'distance'],[dd.length+(dd.length>1?' days':' day'),(dd.length-1)+(dd.length-1===1?' night':' nights')],['+'+fe(a.up),'gain'],['−'+fe(a.dn),'loss']].map(([b,s])=>`<div class="stat"><b>${esc(b)}</b><small>${s}</small></div>`).join('');
-  $('camps').innerHTML=S.camps.length?S.camps.map((c,i)=>{const off=hav(c,t[c.idx]);return`<div class="camp"><div class="tri" style="background:${COLORS[i%COLORS.length]}">${i+1}</div><div><div class="cnrow"><input data-id="${c.id}" class="cn" value="${esc(c.name)}" aria-label="Camp ${i+1} name"><input data-id="${c.id}" class="cres" value="${esc(c.res||'')}" placeholder="Site #" aria-label="Camp ${i+1} site or reservation number"></div><div class="co">${ll(c.lat,c.lon)} · ${fd(D[c.idx])} in${off>30?' · '+fe(off)+' off trail':''}${t[c.idx].ele!=null?' · '+fe(t[c.idx].ele):''}</div>${c.lay?'':`<div class="restrow">${c.rest?`<button class="x" data-crest="${c.id}" data-d="-1" aria-label="One less rest day">−</button><span>${c.rest} rest day${c.rest>1?'s':''} here</span><button class="x" data-crest="${c.id}" data-d="1" aria-label="One more rest day">+</button>`:`<button class="x" data-crest="${c.id}" data-d="1">+ Rest day here</button>`}</div>`}</div>${c.leg?'<span class="note">End of Day '+(c.li+1)+'</span>':`<button class="x" data-del="${c.id}" aria-label="Remove ${esc(c.name)}">Remove</button>`}</div>`}).join(''):'<p class="note">No nights yet. Tap the map or profile, enter coordinates, or split evenly.</p>';
+  $('camps').innerHTML=S.camps.length?S.camps.map((c,i)=>{const off=hav(c,t[c.idx]);return`<div class="camp"><div class="tri" style="background:${COLORS[i%COLORS.length]}">${i+1}</div><div><div class="cnrow"><input data-id="${c.id}" class="cn" value="${esc(c.name)}" aria-label="Camp ${i+1} name"><input data-id="${c.id}" class="cres" value="${esc(c.res||'')}" placeholder="Site #" aria-label="Camp ${i+1} site or reservation number"></div><div class="co">${ll(c.lat,c.lon)} · ${fd(D[c.idx])} in${off>30?' · '+fe(off)+' off trail':''}${t[c.idx].ele!=null?' · '+fe(t[c.idx].ele):''}</div>${c.lay?'':`<div class="restrow">${c.rest?`<button class="x" data-crest="${c.id}" data-d="-1" aria-label="One less rest day">−</button><span>${c.rest} rest day${c.rest>1?'s':''} here</span><button class="x" data-crest="${c.id}" data-d="1" aria-label="One more rest day">+</button>`:`<button class="x" data-crest="${c.id}" data-d="1">+ Rest day here</button>`}</div>`}</div>${c.leg?'<span class="note">End of Day '+(c.li+1)+'</span>':`<button class="x" data-del="${c.id}" aria-label="Remove ${esc(c.name)}">Remove</button>`}</div>`}).join(''):'<p class="note">No nights yet. Tap the map or profile, or enter coordinates.</p>';
   const PO=(S.pois||[]).map(p=>({p,i:legOff(p.legId)+p.k})).sort((a,b)=>a.i-b.i);$('poibox').hidden=!PO.length;
   $('pois').innerHTML=PO.map(({p,i},n)=>{const un=NONAME.test((p.name||'').trim());return`<div class="camp"><svg width="32" height="36" viewBox="0 0 32 36" aria-hidden="true"><rect x="10" y="12" width="12" height="12" transform="rotate(45 16 18)" fill="#fff" stroke="currentColor" stroke-width="2"/></svg><div><input data-pid="${p.id}" class="pn" value="${un?'':esc(p.name)}" placeholder="${un?'Unnamed, add a name':'Name'}" aria-label="Point ${n+1} name"><div class="co">${ll(p.lat,p.lon)} · ${fd(D[Math.min(i,D.length-1)])} in${un?' · not shown':''}</div></div><button class="x" data-pdel="${p.id}" aria-label="Remove ${esc(p.name)}">Remove</button></div>`}).join('');
-  const multi=S.legs.length>1;$('splitrow').style.display=multi?'none':'';$('splitnote').textContent=multi?'Your nights are set by where each day route ends. You can still add extra camps.':'Split evenly places camps so each day has similar effort (distance plus climbing).';
-  const sel=$('ndays'),n=+sel.value||dd.length;sel.innerHTML=Array.from({length:14},(_,i)=>`<option value="${i+1}"${i+1===n?' selected':''}>${i+1} day${i?'s':''}</option>`).join('');
 }
 // a rest day at a camp: one more night there; the meals, notes and surfaces of later days move along with their days
 function shiftDays(at,dir){const mv=o=>{if(!o)return o;const n={};Object.keys(o).forEach(k=>{const i=+k;if(!Number.isFinite(i))return n[k]=o[k];if(dir>0)n[i>=at?i+1:i]=o[k];else if(i!==at)n[i>at?i-1:i]=o[k]});return n};
@@ -1474,11 +1467,7 @@ $('gpsform').onsubmit=e=>{e.preventDefault();if(!S.track.length)return toast('Lo
   const m=$('gpsin').value.match(/(-?\d+(?:\.\d+)?)[,\s]+(-?\d+(?:\.\d+)?)/);if(!m)return toast('Use the form: lat, lon');
   const lat=+m[1],lon=+m[2];if(Math.abs(lat)>90||Math.abs(lon)>180)return toast('Those coordinates are out of range');
   const[idx,dist]=nearest(lat,lon);if(dist>5000)toast('Note: that point is '+fd(dist)+' from the route');addCamp(idx,lat,lon);$('gpsin').value=''};
-$('auto').onclick=()=>{if(!S.track.length||S.legs.length>1)return;const n=+$('ndays').value;const t=S.track;
-  const eff=[0];for(let i=1;i<t.length;i++){const a=Math.max(0,i-3),b=Math.min(t.length-1,i+2),dd=D[b]-D[a],g=dd>0?((t[b].ele??0)-(t[a].ele??0))/dd*100:0;eff.push(eff[i-1]+(D[i]-D[i-1])/1000/speedAt(g))}
-  const tot=eff[eff.length-1];S.camps=[];let j=0;
-  for(let k=1;k<n;k++){const target=tot*k/n;while(j<eff.length-1&&eff[j]<target)j++;S.camps.push({id:Date.now()+k,idx:j,lat:t[j].lat,lon:t[j].lon,name:'Camp '+k})}
-  rebuild();save();all();toast(n+' days planned')};
+
 
 function mini(d,i){const es=S.track.slice(d.from.idx,d.to.idx+1).map(p=>p.ele??0);if(es.length<2)return'';const lo=Math.min(...es),hi=Math.max(...es),st=Math.max(1,Math.floor(es.length/120));
   let p='';for(let j=0;j<es.length;j+=st)p+=`${(j/(es.length-1)*300).toFixed(1)},${(52-(es[j]-lo)/((hi-lo)||1)*46).toFixed(1)} `;
@@ -1671,7 +1660,7 @@ function sample(){let lat=51.205,lon=-115.62,h=0,tr=[];
   for(let i=0;i<900;i++){h+=Math.sin(i/37)*.09+Math.sin(i/11)*.05;const a=i/900*Math.PI*1.7+h*.4;lat+=Math.cos(a)*.00042;lon+=Math.sin(a)*.00068;
     const e=1480+620*Math.sin(i/900*Math.PI*3.1)**2+180*Math.sin(i/53)+60*Math.sin(i/9)+i*.35;tr.push({lat,lon,ele:Math.round(e)})}
   return tr}
-function loadSample(){load({name:'Ridge & Lakes Traverse',units:S.units,legs:[{id:1,name:'Sample route (made up, not a real trail)',track:sample()}],camps:[],f:{}});const n=$('ndays');n.innerHTML='<option value="3" selected>3</option>';$('auto').click()}
+function loadSample(){load({name:'Ridge & Lakes Traverse',units:S.units,legs:[{id:1,name:'Sample route (made up, not a real trail)',track:sample()}],camps:[],f:{}});const t=S.track;S.camps=[1,2].map(k=>{const j=Math.round((t.length-1)*k/3);return{id:Date.now()+k,idx:j,lat:t[j].lat,lon:t[j].lon,name:'Camp '+k}});rebuild();save();all()}
 
 /* ---------- PDF ---------- */
 function pdfFit(mw,mh){let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;[...S.track,...S.camps].forEach(p=>{const[x,y]=MW(p.lat,p.lon);x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y)});
