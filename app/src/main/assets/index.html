@@ -1239,7 +1239,7 @@ function qpFill(){const dd=days(),n=dd.length,ppl=mPeople(),D=mDays(),picks={ski
   for(const[k]of SLOTS){const P=[...QP.pick[k]].map(id=>FOODS().find(p=>p.id===id)).filter(Boolean);picks[k]=P.map(p=>p.id);if(!P.length)continue;
     const daily=P.filter(p=>p.daily),turn=P.filter(p=>!p.daily&&p.kind!=='recipe');let prev=new Set(),lunchN=0;
     const recs=P.filter(p=>!p.daily&&p.kind==='recipe').sort(()=>Math.random()-.5);   // recipes: the first days, each one once
-    for(let i=1;i<=n;i++){if((k==='b'&&i===1&&QP.skipB&&n>1)||(k==='d'&&i===n&&QP.skipD&&n>1)||(k==='h'&&dd[i-1].rest))continue;   // no hiking snacks on a rest dayconst L=D[String(i)][k],today=onDay[i]||(onDay[i]=new Set());
+    for(let i=1;i<=n;i++){if((k==='b'&&i===1&&QP.skipB&&n>1)||(k==='d'&&i===n&&QP.skipD&&n>1)||(k==='h'&&dd[i-1].rest))continue;/* no hiking snacks on a rest day */const L=D[String(i)][k],today=onDay[i]||(onDay[i]=new Set());
       const add=p=>{L.push({id:newId(),fid:p.id,n:need(p),name:p.name,cal:p.cal,g:p.g});today.add(p.id)};
       daily.forEach(add);
       if(recs.length){add(recs.shift());continue}
