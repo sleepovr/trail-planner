@@ -191,15 +191,15 @@ body:not(.ontrip) .ttabs,body:not(.ontrip) #tripbtns,body:not(.ontrip) #tname,bo
     <h3 style="margin-top:14px">Day routes</h3>
     <div id="legs"></div>
     <div class="btns srv" hidden style="margin:6px 0 0"><button type="button" id="editroute">Edit route in the builder</button></div>
-    <p class="note" style="margin:6px 0 14px">Import one route with campsites saved as waypoints, or import each day's route separately; you'll be asked which day each file is.</p>
+    <p class="note" style="margin:6px 0 14px">Import one route with campsites as waypoints, or one route per day.</p>
     <h3>Nights</h3>
-    <p class="note" style="margin:-4px 0 8px">Tap a name to change it. These names go on the PDFs and into the GPX.</p>
+    <p class="note" style="margin:-4px 0 8px">Tap a name to change it.</p>
     <div id="camps"></div>
     <form class="addgps" id="gpsform">
       <input id="gpsin" placeholder="Add camp by GPS: 51.2213, -115.6401" aria-label="Camp GPS coordinates" inputmode="decimal">
       <button type="submit">Add</button>
     </form>
-    <div id="poibox" hidden><h3 style="margin-top:14px">Points of interest</h3><div id="pois"></div><p class="note" style="margin:6px 0 0">Shown on the map and listed on both PDFs. Unnamed points are left off.</p></div>
+    <div id="poibox" hidden><h3 style="margin-top:14px">Points of interest</h3><div id="pois"></div><p class="note" style="margin:6px 0 0">Unnamed points are left off the PDFs.</p></div>
   </aside>
 </div></section>
 <section class="band" style="padding-top:0"><div class="wrap">
@@ -221,14 +221,14 @@ body:not(.ontrip) .ttabs,body:not(.ontrip) #tripbtns,body:not(.ontrip) #tname,bo
 </div></section>
 </div>
 <div class="tpane" id="tp-food"><section class="band"><div class="wrap narrow"><h2>Food</h2>
-  <p class="note" style="margin:0 0 10px">Plan the trip's meals from your camp pantry: <b>Plan the meals</b> fills every day for you, then change any day below. Calories are shared out over everyone in the party.</p>
+  
   <div id="mtot"></div>
   <div id="mqp"></div>
   <div id="mdays"></div>
   <div id="mneed"></div>
 </div></section></div>
 <div class="tpane" id="tp-pack"><section class="band"><div class="wrap narrow"><h2>Pack</h2>
-  <p class="note" style="margin:0 0 10px">Pick gear from your closet for each person. Tick <b>worn</b> on what they'll hike in for this trip.</p>
+  
   <div id="pktot"></div>
   <div class="pkwho" id="pkwho" role="tablist" aria-label="Whose pack"></div>
   <div id="pkbp"></div>
@@ -240,7 +240,7 @@ body:not(.ontrip) .ttabs,body:not(.ontrip) #tripbtns,body:not(.ontrip) #tname,bo
 <div class="tpane" id="tp-safety">
 <section class="band" style="background:var(--card)"><div class="wrap">
   <h2>Safety</h2>
-  <p class="note" style="margin:-4px 0 14px">Who to call and when. All of this goes on the Emergency PDF for your contact.</p>
+  <p class="note" style="margin:-4px 0 14px">Who to call and when. It all goes on the Emergency PDF.</p>
   <form class="form" id="trip" onsubmit="return false">
     <div class="full sar"><span class="sarh">Call search and rescue if not heard from by</span>
       <div class="sarrow"><select id="f-buf" aria-label="Buffer after trip end"><option value="0">Day the trip ends</option><option value="1" selected>1 day after it ends</option><option value="2">2 days after it ends</option></select><input type="time" id="f-otime" value="12:00" aria-label="Time of day"></div>
@@ -250,7 +250,7 @@ body:not(.ontrip) .ttabs,body:not(.ontrip) #tripbtns,body:not(.ontrip) #tname,bo
     <label>Their phone<input id="f-cphone" type="tel"></label>
     <div class="full"><div style="font-size:14px;font-weight:600;margin-bottom:6px">Party</div><div class="ppl" id="party"></div>
       <div class="btns" style="margin-top:8px"><select id="pick-person" class="pick" aria-label="Add a saved person" hidden></select><button type="button" id="addp">Add a new person</button></div>
-      <p class="note" style="margin:4px 0 0">Everyone on the trip, with their own emergency contact. Shown on the emergency PDF; Share trip sends names only.</p></div>
+      </div>
     <div class="full"><div style="font-size:14px;font-weight:600;margin-bottom:6px">Vehicle</div>
       <div class="pickrow" id="pickvrow" hidden style="margin-bottom:8px"><select id="pick-vehicle" class="pick" aria-label="Pick a saved vehicle"></select></div>
       <div class="pcard"><label>Make and model<input id="f-vmake" placeholder="Toyota Tacoma"></label><label>Colour<input id="f-vcolour" placeholder="Grey"></label>
@@ -259,13 +259,13 @@ body:not(.ontrip) .ttabs,body:not(.ontrip) #tripbtns,body:not(.ontrip) #tname,bo
     <label>Gear SAR should know about<input id="f-gear" placeholder="2-person tent (orange), red rain jacket"></label>
     <div class="full"><div style="font-size:14px;font-weight:600;margin-bottom:6px">Communication devices</div><div class="ppl" id="comms"></div>
       <div class="btns" style="margin-top:8px"><select id="pick-device" class="pick" aria-label="Add a saved device" hidden></select><button type="button" id="addc">Add a new device</button></div>
-      <p class="note" style="margin:4px 0 0">Satellite messengers carried on the trip. Brand, IMEI and the account email let search and rescue reach the device even if SOS was never pressed. Printed on both PDFs; Share trip leaves them out.</p></div>
+      <p class="note" style="margin:4px 0 0">Brand, IMEI and account email let search and rescue reach the device.</p></div>
     <div class="full pkbox"><label>Park emergency numbers<select id="f-park"></select></label>
       <p class="note" id="pkstat" style="margin:4px 0 0"></p>
       <div id="pkreview"></div>
       <div id="pklines"></div>
       <div class="btns" style="margin-top:6px"><button type="button" class="x" id="pkrefresh">Check again</button></div>
-      <p class="note" style="margin:6px 0 0">Numbers are from Parks Canada and Alberta Parks web pages (November 2026). Check them before you go: parks.canada.ca lists every national park's emergency contacts.</p></div>
+      <p class="note" style="margin:6px 0 0">From Parks Canada and Alberta Parks (Nov 2026). Check them before you go.</p></div>
     <label class="full">Bail-out routes and other notes<textarea id="f-notes" rows="3"></textarea></label>
   </form>
   <div class="btns" style="margin-top:18px"><button class="pri" id="pdf2">Emergency PDF</button><button data-go="plan">Check the plan</button></div>
@@ -275,7 +275,7 @@ body:not(.ontrip) .ttabs,body:not(.ontrip) #tripbtns,body:not(.ontrip) #tname,bo
 <div class="tpane" id="tp-plan">
 <section class="band"><div class="wrap narrow">
   <h2>Plan</h2>
-  <p class="note" style="margin:-4px 0 12px">Check everything is ready, then make the PDFs.</p>
+  
   <div class="checks" id="plansum"></div>
   <div class="btns" style="margin-top:18px">
     <button class="pri" id="pdf">Emergency PDF</button>
@@ -287,8 +287,8 @@ body:not(.ontrip) .ttabs,body:not(.ontrip) #tripbtns,body:not(.ontrip) #tname,bo
     <button id="tripgpxday">GPX by day</button>
   </div>
   <p class="note" id="pdfnote"></p>
-  <p class="note" style="margin:0 0 6px">Export GPX gives the whole route with each night as a campsite waypoint (the names and site codes from Nights on the Route tab) and your named points of interest, ready to import in the Suunto app.</p>
-  <p class="note" style="margin:0">Share trip sends the route, campsites, days and notes to someone with Trippin' in the Trees. Your pace, phone numbers, medical notes and device details are left out.</p>
+  
+  <p class="note" style="margin:0">Share trip leaves out your pace, phone numbers, medical notes and devices.</p>
   <div id="runbox"></div>
   <div id="readybox" class="readybox"></div>
 </div></section>
@@ -300,10 +300,10 @@ body:not(.ontrip) .ttabs,body:not(.ontrip) #tripbtns,body:not(.ontrip) #tname,bo
   <div id="syncbox"></div>
   <div class="tlist" id="triplist"><p class="note">Loading…</p></div>
   <div class="opts"><button id="tnew">Start a new trip</button><button id="tbuild" class="srv" hidden>Build a route</button><button id="tbackup">Back up all trips</button><button id="tsample">Open the sample trip</button><button id="tclose" hidden>Close</button></div>
-  <p class="note" style="margin:8px 0 0">A backup holds every saved trip and your pace profile in one file. Keep it in Drive or email it to yourself; open it with Import to restore.</p>
+  <p class="note" style="margin:8px 0 0">A backup holds every trip and your pace profile. Open it with Import to restore.</p>
 </div></section></div>
 <div class="page" id="pg-pantry"><section class="band"><div class="wrap narrow"><h2>Camp pantry</h2>
-  <p class="note" style="margin:0 0 10px">The food you have on hand, with calories and weight. Trips plan their meals from it on the Food tab.</p>
+  
   <div class="gsum" id="fsum"></div>
   <div class="btns" style="margin:10px 0"><button type="button" class="pri" id="fadd">Add food</button><button type="button" id="radd">Add a recipe</button><button type="button" id="fscan">Scan a barcode</button><label class="btn file">Import a list<input type="file" id="fimp" accept=".csv,.txt,text/csv,text/plain" aria-label="Import a food list (CSV)"></label></div>
   <input type="file" id="fphoto" accept="image/*" capture="environment" hidden aria-hidden="true"><input type="file" id="fphoto2" accept="image/*" hidden aria-hidden="true">
@@ -313,23 +313,23 @@ body:not(.ontrip) .ttabs,body:not(.ontrip) #tripbtns,body:not(.ontrip) #tname,bo
   <p class="note" id="fmsg" hidden style="background:#fdf6e7;border-radius:8px;padding:8px 10px"></p>
   <div id="fform"></div>
   <div id="flist"><p class="note">Loading…</p></div>
-  <p class="note" style="margin-top:14px"><b>Import a list:</b> a CSV with the food's name, how many you have, its weight in grams and its calories, one food per row (like your Camping Food List: File → Download → CSV). Blank rows between groups are fine. Foods already in your pantry are skipped.</p>
+  <p class="note" style="margin-top:14px"><b>Import a list:</b> a CSV with name, how many, grams and calories on each row (from a Google Sheet: File → Download → CSV). Foods you already have are skipped.</p>
   <div class="btns" style="margin-top:10px"><button type="button" class="x" id="fclear">Empty the pantry</button></div>
 </div></section></div>
 <div class="page" id="pg-gear"><section class="band"><div class="wrap narrow"><h2>Gear closet</h2>
-  <p class="note" style="margin:0 0 10px">Every piece of gear you own, with its weight. Trips will pick from it on the Pack tab.</p>
+  
   <div class="gsum" id="gsum"></div>
   <div class="btns" style="margin:10px 0"><button type="button" class="pri" id="gadd">Add gear</button><label class="btn file">Import a list<input type="file" id="gimp" accept=".csv,.txt,text/csv,text/plain" aria-label="Import a gear list (CSV)"></label></div>
   <input id="gq" type="search" placeholder="Find gear…" aria-label="Find gear" style="width:100%;margin-bottom:6px">
   <p class="note" id="gmsg" hidden style="background:#fdf6e7;border-radius:8px;padding:8px 10px"></p>
   <div id="gform"></div>
   <div id="glist"><p class="note">Loading…</p></div>
-  <p class="note" style="margin-top:14px"><b>Import a list:</b> a CSV with a name, a weight (like 445 g, 1.2 kg or 15 oz) and a category, one item per row. A Google Sheet works too: File → Download → CSV. Rows with only a name become the category for the rows under them. Items already in your closet are skipped.</p>
+  <p class="note" style="margin-top:14px"><b>Import a list:</b> a CSV with name, weight and category on each row (from a Google Sheet: File → Download → CSV). Items you already have are skipped.</p>
   <div class="btns" style="margin-top:10px"><button type="button" class="x" id="gclear">Empty the closet</button></div>
 </div></section></div>
 <div class="page" id="pg-build">
 <section class="band" style="padding-bottom:8px"><div class="wrap">
-  <div class="bhead"><div><h2 style="margin:0">Build a route</h2><p class="note" style="margin:2px 0 0" id="bhint">Tap the start, then tap points along the way. Each stretch follows the mapped trails.</p></div>
+  <div class="bhead"><div><h2 style="margin:0">Build a route</h2><p class="note" style="margin:2px 0 0" id="bhint">Tap the start, then points along the way.</p></div>
     <div class="bstats" id="bstats"></div></div>
   <form class="bsearch" id="bsearch" role="search" onsubmit="return false"><input id="bq" type="search" autocomplete="off" placeholder="Find a trailhead, lake, peak or campsite" aria-label="Search the map"><div class="bres" id="bres" hidden></div></form>
   <div class="bctl">
@@ -337,7 +337,7 @@ body:not(.ontrip) .ttabs,body:not(.ontrip) #tripbtns,body:not(.ontrip) #tname,bo
     <button id="bcamp" aria-pressed="false">Night here</button><button id="brem" disabled>Remove point</button><button id="bundo">Undo</button><button id="boab">Out and back</button><button id="bfit">Fit</button><button id="bclear">Clear</button><button id="bdiscard">Discard</button>
   </div>
   <p class="bstat" id="bstat" aria-live="polite"></p>
-  <p class="note" style="margin:2px 0 0">Tents on the map are campsites from OpenStreetMap (zoom in to see them). Tap one to go there and spend the night; the next stretch comes back out to the trail by itself.</p>
+  <p class="note" style="margin:2px 0 0">Tents are campsites (zoom in). Tap one to camp there.</p>
 </div></section>
 <div class="bmapwrap"><div class="bmap" id="bmap" tabindex="0" aria-label="Route builder map. Tap to add a point."><div id="btiles"></div><svg id="bsvg"></svg>
   <div class="bzoom"><button id="bzin" aria-label="Zoom in">+</button><button id="bzout" aria-label="Zoom out">−</button></div>
@@ -345,7 +345,7 @@ body:not(.ontrip) .ttabs,body:not(.ontrip) #tripbtns,body:not(.ontrip) #tname,bo
 <section class="band"><div class="wrap">
   <div class="bout"><label>Route name<input id="bname" placeholder="e.g. Rockwall"></label>
   <div class="btns"><button class="pri" id="btrip">Make it a trip</button><button id="bnew" hidden>Make it a new trip</button><button id="bgpx">Export GPX for Suunto</button></div></div>
-  <p class="note" style="margin:8px 0 0">Make it a trip opens it in the planner, where you set nights and dates. Export GPX gives a file to import in the Suunto app (Routes, then Import), which sends it to your watch. Your nights are in the file as campsite waypoints.</p>
+  
 </div></section>
 </div>
 <div class="page" id="pg-trail"><div class="wrap narrow trail">
@@ -361,11 +361,11 @@ body:not(.ontrip) .ttabs,body:not(.ontrip) #tripbtns,body:not(.ontrip) #tname,bo
     <div class="merow"><span>Units</span><div class="seg" role="group" aria-label="Units"><button id="u-km" aria-pressed="true">km · m</button><button id="u-mi" aria-pressed="false">mi · ft</button></div></div>
     <div class="merow"><span>Help and about</span><button id="helpbtn2">Help</button></div>
     <div class="merow"><span>Server and Sync</span><button data-gopage="trips">My trips</button></div>
-    <div class="merow" id="friendsrow" style="display:block" hidden><span>Friends who can sign in</span><p class="note" style="margin:2px 0 8px">Only you see this. Adding an email lets that person sign in to your server with an email code; removing it stops new sign-ins.</p>
+    <div class="merow" id="friendsrow" style="display:block" hidden><span>Friends who can sign in</span><p class="note" style="margin:2px 0 8px">Only you see this. Emails here can sign in with an email code.</p>
       <form id="friendform" class="pickrow" style="display:flex;gap:8px;flex-wrap:wrap" onsubmit="return false"><input id="friendemail" type="email" autocomplete="off" placeholder="friend@example.com" style="flex:1 1 220px" aria-label="Friend's email"><button class="pri" id="friendadd" type="submit">Invite</button></form>
       <div id="friendlist" style="margin-top:8px"></div></div>
-    <div class="merow" id="bprow" style="display:block" hidden><span>Base packs</span><p class="note" style="margin:2px 0 8px">Packs for different conditions, saved from a trip's Pack tab. Load one into anyone's pack on the Pack tab.</p><div id="bpbox"></div></div>
-    <div class="merow" style="display:block"><span>Saved for your trips</span><p class="note" style="margin:2px 0 8px">People, emergency contacts, vehicles and devices you've entered are saved here, so you can pick them on the Safety tab of any trip.</p><div id="bookbox"></div></div>
+    <div class="merow" id="bprow" style="display:block" hidden><span>Base packs</span><p class="note" style="margin:2px 0 8px">Saved from a trip's Pack tab.</p><div id="bpbox"></div></div>
+    <div class="merow" style="display:block"><span>Saved for your trips</span><p class="note" style="margin:2px 0 8px">Pick these on any trip's Safety tab.</p><div id="bookbox"></div></div>
     <div class="merow" id="approw"><span>App version <b id="appv"></b><small class="note" id="appnote" style="display:block;margin:0"></small></span><span id="appbtn"></span></div>
   </div>
 </div></section>
@@ -374,14 +374,14 @@ body:not(.ontrip) .ttabs,body:not(.ontrip) #tripbtns,body:not(.ontrip) #tname,bo
   <div class="pgrid">
     <div>
       <div class="fig" id="pfig" style="height:260px"><svg id="pcsvg" role="img" aria-label="Walking speed by slope"></svg></div>
-      <p class="note">The line is the speed used for planning on each slope. Dots are what you actually walked; bigger dots mean more distance at that slope. Days vary by about ±15%, so each day card shows a likely range.</p>
+      <p class="note">Line: your planning speed on each slope. Dots: what you actually walked.</p>
     </div>
     <div class="pctl">
       <div class="ptimes" id="pkey"></div>
       <label>Speed adjustment <output id="pfo"></output><input type="range" id="pf" min="60" max="140" step="5"></label>
-      <p class="note" style="margin-top:-10px">Match this to the trip: below 100% for rough trail or a heavy pack, above for good trail or a light pack. The “ran at” figures below show how your past trips compared.</p>
+      <p class="note" style="margin-top:-10px">Below 100% for rough trail or a heavy pack, above for good trail or a light pack.</p>
       <label>Recent hikes count more<select id="phl"><option value="0">No, all hikes count the same</option><option value="1">Halve the weight each year</option><option value="0.5">Halve the weight every 6 months</option><option value="0.25">Halve the weight every 3 months</option></select></label>
-      <p class="note" style="margin-top:-10px">Fitness changes, so newer hikes say more about you now. Ages are counted to your trip's start date, or today if it isn't set.</p>
+      <p class="note" style="margin-top:-10px">Newer hikes count more.</p>
       <label>Breaks per hour of walking <output id="pbo"></output><input type="range" id="pb" min="0" max="40" step="1"></label>
       <label class="btn file">Calibrate from a recorded hike<input type="file" id="pcal" aria-label="Recorded hike GPX or FIT"></label>
       <div id="psrc" class="note"></div>
@@ -400,12 +400,12 @@ body:not(.ontrip) .ttabs,body:not(.ontrip) #tripbtns,body:not(.ontrip) #tname,bo
   <button data-page="me"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>Me</button>
 </nav>
 <div class="sheet" id="daygpx" role="dialog" aria-modal="true" aria-labelledby="dgh"><div>
-  <h3 id="dgh">GPX for each day</h3><p class="note" style="margin:6px 0 10px">One file per hiking day, with that day's start and night as waypoints. Import them in the Suunto app one at a time, or save them all.</p>
+  <h3 id="dgh">GPX for each day</h3><p class="note" style="margin:6px 0 10px">One file per hiking day.</p>
   <div id="daygpxlist" class="opts"></div>
   <div class="opts" style="margin-top:8px"><button class="pri" type="button" id="daygpxall">Save all days</button><button type="button" id="daygpxclose">Close</button></div>
 </div></div>
 <div class="sheet" id="linksheet" role="dialog" aria-modal="true" aria-labelledby="lkh"><div>
-  <h3 id="lkh">Import from a link</h3><p class="note" style="margin:6px 0 0">Paste the link from Suunto's Share button. You can also share it straight to Trippin' in the Trees from the Suunto app.</p>
+  <h3 id="lkh">Import from a link</h3><p class="note" style="margin:6px 0 0">Paste the link from Suunto's Share button.</p>
   <form id="linkform" class="opts"><input id="linkin" type="url" inputmode="url" placeholder="https://…" aria-label="Route link"><button class="pri" type="submit">Import</button><button type="button" id="linkcancel">Cancel</button></form>
 </div></div>
 <div class="sheet" id="help" role="dialog" aria-modal="true" aria-labelledby="hph"><div>
@@ -855,7 +855,7 @@ function drawPack(){const el=$('pklist');if(!el)return;const P=pkPeople();if(!P.
   const T=P.map(p=>({p,t:pkTotals(p.id)}));
   $('pktot').innerHTML=`<table class="pkt"><tr><th></th><th>Base</th><th>Used up</th><th>Food</th><th>On your back</th><th>Worn</th></tr>${T.map(({p,t})=>`<tr><td>${esc(p.n)}</td><td>${fw(t.base)}</td><td>${fw(t.eat)}</td><td>${fw(t.food)}</td><td><b>${fw(t.back)}</b></td><td>${fw(t.worn)}</td></tr>`).join('')}</table>`+
     (T.some(x=>x.t.nw)?`<p class="note" style="color:#8a4a00;margin:4px 0">${T.reduce((a,x)=>a+x.t.nw,0)} item(s) have no weight yet; add it in the gear closet.</p>`:'')+
-    '<p class="note" style="margin:4px 0 10px"><b>Base</b> is what you carry that stays the same all trip; <b>used up</b> is fuel, toilet paper and the like; <b>food</b> is what the Food tab gives each person to carry; <b>worn</b> isn\'t in the pack.</p>';
+    '<p class="note" style="margin:4px 0 10px">Used up: fuel, toilet paper and the like. Food: from the Food tab. Worn isn\'t in the pack.</p>';
   $('pkwho').innerHTML=P.length>1?P.map(p=>`<button type="button" role="tab" data-pkw="${esc(p.id)}" aria-selected="${p.id===PKW}">${esc(p.n)}</button>`).join(''):'';
   const L=pkItems().filter(i=>i.who===PKW);
   if(!GEAR){el.innerHTML='<p class="note">Loading your gear closet…</p>'}
@@ -1203,7 +1203,7 @@ function fCarryList(who){const P=pkPeople(),E=fEntries();return P.length<2?(who=
 function drawCarry(){const P=pkPeople();if(P.length<2)return'';const E=fEntries();if(!E.length)return'';
   // the same food on several days is one line: LMNT ×10 · days 1–5
   const range=ds=>{const a=[...new Set(ds.map(Number))].sort((x,y)=>x-y),out=[];for(let i=0;i<a.length;i++){let j=i;while(j+1<a.length&&a[j+1]===a[j]+1)j++;out.push(j>i?a[i]+'–'+a[j]:String(a[i]));i=j}return(a.length>1?'Days ':'Day ')+out.join(', ')};
-  return`<h3 style="margin-top:18px">Who carries it</h3><p class="note" style="margin:0 0 6px">Meals are split evenly by weight. All the drinks go in one pack and all the hiking snacks in another; camp snacks are shared out. Move anything with its menu. It's counted on the Pack tab.</p>`+
+  return`<h3 style="margin-top:18px">Who carries it</h3><p class="note" style="margin:0 0 6px">Meals are split by weight; drinks and hiking snacks each go in one pack.</p>`+
     P.map(p=>{const L=E.filter(e=>e.it.by===p.id),w=L.reduce((a,e)=>a+e.w,0),G=new Map();
       L.forEach(e=>{const key=e.it.fid||bk(e.it.name);const g=G.get(key)||{key,name:(mFood(e.it)||e.it).name,n:0,w:0,nw:false,days:[],slots:new Set()};g.n+=e.it.n||1;g.w+=e.w;g.nw=g.nw||e.nw;g.days.push(e.d);g.slots.add(SLOTN[e.k]);G.set(key,g)});
       const R=[...G.values()].sort((a,b)=>a.name.localeCompare(b.name));
@@ -1219,7 +1219,7 @@ let QP=null;   // the open form: {pick:{b:[fid..],..}, all:{b:false..}, skipB, s
 function qpOpen(){const prev=(S.food&&S.food.picks)||{};QP={pick:{},all:{},skipB:prev.skipB!==false,skipD:prev.skipD!==false,ask:false};SLOTS.forEach(([k])=>QP.pick[k]=new Set((prev[k]||[]).filter(id=>(PANTRY||[]).some(p=>p.id===id))));drawQP()}
 function drawQP(){const el=$('mqp');if(!el)return;if(!QP){el.innerHTML=FOODS().length?'<div class="btns" style="margin:0 0 12px"><button type="button" class="pri" id="qpgo">Plan the meals</button></div>':'';return}
   const ppl=mPeople();
-  el.innerHTML=`<div class="qp"><p class="note" style="margin:0 0 6px">Tick the foods you'd like for each meal. The app puts enough in every day for ${ppl===1?'you':ppl===2?'both of you':'all '+ppl+' of you'}, taking turns at random. Foods marked <b>every day</b> in the pantry go in each day.</p>`+
+  el.innerHTML=`<div class="qp"><p class="note" style="margin:0 0 6px">Tick the foods for each meal. The app fills every day for ${ppl===1?'you':ppl===2?'both of you':'all '+ppl+' of you'}, taking turns.</p>`+
     SLOTS.map(([k,lab])=>{const sug=SLOTCATS[k],L=FOODS().filter(p=>QP.all[k]||sug.includes(p.cat)||QP.pick[k].has(p.id)).sort((a,b)=>(sug.indexOf(a.cat)+1||9)-(sug.indexOf(b.cat)+1||9)||a.name.localeCompare(b.name));
       return`<div class="qps"><div class="mslh">${lab}</div>${L.map(p=>`<label class="qpi"><input type="checkbox" data-qp="${k}" value="${esc(p.id)}"${QP.pick[k].has(p.id)?' checked':''}> <span>${esc(p.name)}${p.daily?' <small class="gtag">every day</small>':''}<br><small>${fcal(p.cal)} · ${p.have||0} on hand</small></span></label>`).join('')||'<p class="note" style="margin:2px 0">Nothing in these pantry groups yet.</p>'}
       <button type="button" class="x" data-qpall="${k}">${QP.all[k]?'Fewer foods':'Show all foods'}</button></div>`}).join('')+
@@ -1434,7 +1434,7 @@ function drawLegs(){
   const dd=days();let o0=0;const span=S.legs.map(l=>{const a=o0,b=o0+l.track.length-1;o0+=l.track.length;const ix=dd.map((d,k)=>(!d.rest&&d.from.idx>=a&&d.from.idx<Math.max(b,a+1))?k:-1).filter(k=>k>=0);return ix.length?[ix[0]+1,ix[ix.length-1]+1]:null});
   el.innerHTML=S.legs.map((l,i)=>{const prev=S.legs[i-1],gap=prev?hav(prev.track[prev.track.length-1],l.track[0]):0,sp=span[i],dl=sp&&sp[1]>sp[0]?`Days ${sp[0]}–${sp[1]}`:`Day ${sp?sp[0]:i+1}`;
     const canLay=!(sp&&sp[1]>sp[0])&&!l.ret&&(i<S.legs.length-1||!isLoop())&&!(S.legs[i+1]&&S.legs[i+1].lay&&isRest(S.legs[i+1]))&&!isRest(l);return`<div class="leg"><i style="background:${COLORS[i%COLORS.length]}"></i><div><b>${dl} · ${esc(l.name)}</b><span class="note">${isRest(l)?'Layover: no hiking, same camp':(l.lay?'Layover day hike from camp · ':'')+fd(legLen(l))}${!l.lay&&gap>250?' · starts '+fd(gap)+' from where Day '+i+' ends':''}</span></div><div class="acts">${canLay?`<button class="x" data-lay="${i}" aria-label="Add a rest day at the camp after day ${i+1}">+ Rest day</button>`:''}${l.lay&&!isRest(l)?`<button class="x" data-rest="${i}" aria-label="Make day ${i+1} a rest day">Make rest day</button>`:''}${i&&!l.ret?`<button class="x" data-up="${i}" aria-label="Move day ${i+1} earlier">Earlier</button>`:''}${S.legs.length>1?`<button class="x" data-rm="${i}" aria-label="Remove day ${i+1} route">Remove</button>`:''}</div></div>`}).join('')+
-    (S.legs.length&&!S.legs[S.legs.length-1].ret&&!isLoop()?'<div class="btns" style="margin-top:8px"><button id="oab">Out and back: return the same way</button></div><p class="note" style="margin:4px 0 0">Adds the same trail in reverse as the next day, back to your trailhead. The far end becomes your campsite. The return shows as a dotted line on the map. Layover days (rest or a day hike from camp) stay in the middle.</p>':'')+(S.legs.length?'<p class="note" style="margin:6px 0 0"><b>+ Rest day here</b> under a night (below) adds another night at that camp. For a day hike from camp, import its route and choose <b>Day hike from camp</b>.</p>':'');
+    (S.legs.length&&!S.legs[S.legs.length-1].ret&&!isLoop()?'<div class="btns" style="margin-top:8px"><button id="oab">Out and back: return the same way</button></div><p class="note" style="margin:4px 0 0">Adds the same trail back to your trailhead as the next days.</p>':'')+(S.legs.length?'':'');
 }
 function outAndBack(){if(!S.legs.length)return;const outw=S.legs.filter(l=>!l.lay&&!l.ret),pts=outw.flatMap(l=>l.track),dn=days().length;
   S.surf=S.surf||{};const last=outw[outw.length-1];if(!last.camp)last.camp=outw.length===1?'Turnaround camp':'';
@@ -1493,7 +1493,7 @@ function drawPace(){curve();$('phl').value=String(S.pace.hl??.5);const f=S.pace.
   const RC=S.pace.recs;
   if(!RC.length)$('psrc').innerHTML='<p class="note">Using a standard hiking pace. Calibrate from a recorded hike to make it yours.</p>';
   else{const rs=RC.map(recRatio),on=RC.filter(r=>!r.off).length;
-    $('psrc').innerHTML=`<details class="hlp" id="precs"${RECOPEN?' open':''}><summary>Recorded hikes (${on} of ${RC.length} used)</summary><p class="note" style="margin:0 0 4px">“Ran at” compares each day with your current profile, after allowing for its trail surface; “counts” is how much it shapes the profile now. Untick unusual days.</p>`+RC.map((r,i)=>{const pc=Math.round(rs[i]*100),dt=new Date(r.date+'T12:00').toLocaleDateString(undefined,{day:'numeric',month:'short',year:'numeric'});
+    $('psrc').innerHTML=`<details class="hlp" id="precs"${RECOPEN?' open':''}><summary>Recorded hikes (${on} of ${RC.length} used)</summary><p class="note" style="margin:0 0 4px">“Ran at” compares each day with your profile. Untick unusual days.</p>`+RC.map((r,i)=>{const pc=Math.round(rs[i]*100),dt=new Date(r.date+'T12:00').toLocaleDateString(undefined,{day:'numeric',month:'short',year:'numeric'});
       return`<label class="rec"><input type="checkbox" data-rec="${i}"${r.off?'':' checked'}><span><b>${esc(r.name)}</b> · ${esc(dt)}<small>${fd(r.dist)} · ${fh(r.mt/3600)} moving · ran at ${pc}%${r.surf&&r.surf!=='trail'?' allowing for surface':''}${S.pace.hl&&!r.off?' · counts '+Math.round(recW(r)*100)+'%':''}</small></span><i style="--w:${Math.max(0,Math.min(100,(pc-60)/80*100))}%"></i></label><select class="rsurf" data-rsurf="${i}" aria-label="Trail surface for this hike">${surfOpts(r.surf)}</select>`}).join('')+
       `<div class="btns" style="margin-top:8px">${[85,100,115,125].map(v=>`<button class="x" data-pf="${v}">${v}%</button>`).join('')}</div></details>`}
   const s=$('pcsvg'),W=s.clientWidth,H=s.clientHeight;if(!W)return;s.setAttribute('viewBox',`0 0 ${W} ${H}`);
@@ -2194,7 +2194,7 @@ async function fuelHint(el){if(!el)return;const f=await fuelRate(),ppl=mPeople()
 const canRow=(c,i,end)=>`<div class="ingr"><select data-cansz="${i}" aria-label="Canister size"${end?' disabled':''}>${CANS.map(([v,t])=>`<option value="${v}"${c.size==v?' selected':''}>${t}</option>`).join('')}</select><input data-canw="${i}" type="number" inputmode="decimal" step="any" min="0" placeholder="${end?'Weight now':'Weight'} (${wU()})" value="${wOut(end?c.end:c.start)}" aria-label="Canister weight">${end?'':`<button type="button" class="x" data-canrm="${i}" aria-label="Remove canister">✕</button>`}</div>`;
 const gasIn=cs=>cs.reduce((a,c)=>a+(c.start!=null&&canEmpty(c.size)!=null?Math.max(0,c.start-canEmpty(c.size)):0),0);
 function drawRun(){const el=$('runbox');if(!el)return;if(!S.track.length){el.innerHTML='';return}const R=runOf();let h='<h3 style="margin-top:22px">On the trail</h3>';
-  if(!R&&RUN_UI!=='start'){h+=`<p class="note" style="margin:0 0 8px"><b>Start trip</b> when you head out: it takes this trip's food out of your pantry and records the fuel canisters. <b>Finished trip</b> when you're home: food you didn't eat goes back, and the app works out the gas you used.</p><div class="btns"><button class="pri" id="runstart">Start trip</button></div><p class="note" id="runfuel" style="margin:6px 0 0"></p>`}
+  if(!R&&RUN_UI!=='start'){h+=`<p class="note" style="margin:0 0 8px">Start trip takes this trip's food out of your pantry; Finished trip puts back what came home.</p><div class="btns"><button class="pri" id="runstart">Start trip</button></div><p class="note" id="runfuel" style="margin:6px 0 0"></p>`}
   else if(!R){const N=foodNeeds(),take=N.rows.filter(r=>r.fid),cs=RUN_CANS;
     h+=`<p class="note" style="margin:0 0 6px">Weigh each fuel canister (a kitchen scale is fine).</p><div id="runcans">${cs.map((c,i)=>canRow(c,i,false)).join('')}</div><div class="btns" style="margin:0 0 6px"><button type="button" class="x" id="runcanadd">Add a canister</button></div>
       <p class="note" id="rungas" style="margin:0 0 4px">${cs.length?`About ${gasIn(cs)} g of gas in ${cs.length===1?'it':'them'}.`:''}</p><p class="note" id="runfuel" style="margin:0 0 10px"></p>
@@ -2332,7 +2332,7 @@ const trReady=()=>{try{return JSON.parse(localStorage.getItem(trReadyKey())||'nu
 function drawReady(){const el=$('readybox');if(!el)return;const can=!!(NB&&NB.prefetchTiles&&canSync()&&SYNC.cfg().base&&srvOn());const r=trReady(),TD=tripDates(),food=S.food&&S.food.days&&Object.keys(S.food.days).length;
   const recs=new Set();Object.values((S.food&&S.food.days)||{}).forEach(day=>SLOTS.forEach(([k])=>((day||{})[k]||[]).forEach(it=>{const p=mFood(it);if(p&&p.kind==='recipe')recs.add(p.id)})));
   const ok=(b,t)=>`<li class="${b?'rok':'rno'}">${t}</li>`;
-  el.innerHTML=`<p class="note" style="margin:0 0 6px"><b>Get ready for the trail</b> saves what the trail screen needs on this phone, so it works without signal. Do it on Wi-Fi before you leave.</p>
+  el.innerHTML=`<p class="note" style="margin:0 0 6px"><b>Get ready for the trail</b> saves the map, meals and emergency details on this phone. Do it on Wi-Fi.</p>
     <ul class="readyl">${ok(r&&r.total&&r.saved>=r.total*.95,r?`Map: ${r.saved.toLocaleString()} of ${r.total.toLocaleString()} map pieces along the route saved${r.saved<r.total?". The rest haven't been viewed on your server yet: look along the route on the server's map, then Get ready again.":''}`:'Map along the route: not saved yet')}
     ${ok(!!food&&!!PANTRY,food?`Meals: ${Object.keys(S.food.days).length} days planned${recs.size?`, ${recs.size} recipe${recs.size===1?'':'s'} with steps`:''}`:'No meal plan on this trip')}
     ${ok(!!TD,TD?'Overdue time set':'No start date, so no overdue time')}${ok(!!(S.f.contact&&S.f.cphone),S.f.contact?'Emergency contact: '+esc(S.f.contact):'No emergency contact')}
