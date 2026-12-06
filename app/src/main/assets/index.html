@@ -1166,7 +1166,7 @@ function drawFood(){const el=$('mdays');if(!el)return;
   const FA=FOODS(),opts=FA.length?[...new Set([...FCATS,...FA.map(p=>p.cat)])].filter(c=>FA.some(p=>p.cat===c)).map(c=>`<optgroup label="${esc(c)}">${FA.filter(p=>p.cat===c).sort((a,b)=>a.name.localeCompare(b.name)).map(p=>`<option value="${esc(p.id)}">${esc(p.name)} (${p.kind==='recipe'?'recipe':(p.have||0)+' on hand'})</option>`).join('')}</optgroup>`).join(''):'';
   el.innerHTML=legs.map((lg,i)=>{const d=String(i+1),day=mDays()[d]||{},dt=start?new Date(start.getTime()+i*864e5).toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'}):'';let dc=0,dg=0;
     const slots=SLOTS.map(([k,lab])=>{const L=day[k]||[];return`<div class="mslot"><div class="mslh">${lab}</div>${L.map(it=>{const c=mCal(it),g=mG(it),n=it.n||1;if(c!=null)dc+=c*n;if(g!=null)dg+=g*n;else nw++;const p=mFood(it);
-      return`<div class="booki pki"><span>${esc(p?p.name:it.name)}${p?'':' <small>(not in your pantry)</small>'}<br><small>${fcal(c==null?null:c*n)} · ${fw(g==null?null:g*n)}${p&&p.kind==='recipe'&&p.water?` · needs ${Math.round(p.water*n)} ml water`:''}</small>${p&&p.kind==='recipe'?`<details class="rdet"><summary>Recipe${n>1?` (make ${n})`:''}</summary><ul>${(p.ings||[]).map(x=>`<li>${esc(x.name)}${x.amt?' · '+esc(x.amt):''}</li>`).join('')}${p.water?`<li>Water · ${p.water} ml</li>`:''}</ul>${p.steps?`<p class="note" style="white-space:pre-line">${esc(p.steps)}</p>`:''}</details>`:''}</span><span class="pkctl"><span class="pkq"><button type="button" class="x" data-mm="${d}:${k}:${esc(it.id)}" aria-label="One fewer">−</button>${n}<button type="button" class="x" data-mp="${d}:${k}:${esc(it.id)}" aria-label="One more">+</button></span><button type="button" class="x" data-mrm="${d}:${k}:${esc(it.id)}" aria-label="Take out">✕</button></span></div>`}).join('')}
+      return`<div class="booki pki"><span>${esc(p?p.name:it.name)}${p?'':' <small>(not in your pantry)</small>'}<br><small>${fcal(c==null?null:c*n)} · ${fw(g==null?null:g*n)}${p&&p.kind==='recipe'&&p.water?` · needs ${Math.round(p.water*n)} ml water`:''}</small>${p&&p.kind==='recipe'?`<details class="rdet"><summary>Recipe${n>1?` (make ${n})`:''}</summary><ul>${(p.ings||[]).map(x=>`<li>${esc(x.name)}${x.amt?' · '+esc(x.amt):''}</li>`).join('')}${p.water?`<li>Water · ${p.water} ml</li>`:''}</ul>${p.steps?`<p class="note" style="white-space:pre-line">${esc(p.steps)}</p>`:''}</details>`:''}</span><span class="pkctl"><span class="pkq"><button type="button" class="x" data-mm="${d}:${k}:${esc(it.id)}" aria-label="One fewer">−</button>${fN(n)}<button type="button" class="x" data-mp="${d}:${k}:${esc(it.id)}" aria-label="One more">+</button></span><button type="button" class="x" data-mrm="${d}:${k}:${esc(it.id)}" aria-label="Take out">✕</button></span></div>`}).join('')}
       ${opts?`<select class="madd" data-madd="${d}:${k}" aria-label="Add to ${lab}"><option value="">+ Add to ${lab.toLowerCase()}…</option>${opts}</select>`:''}</div>`}).join('');
     tCal+=dc;tG+=dg;
     return`<div class="mday"><h3>Day ${i+1}${dt?' · '+dt:''} <small class="note">${esc(lg.from&&lg.to?(lg.from.name===lg.to.name&&lg.dist<0.05?'Rest day at '+lg.to.name:lg.from.name+' to '+lg.to.name):'')}</small></h3>${slots}<p class="note mdt">${dc?`About <b>${fcal(dc/ppl)}</b> each`:'No calories yet'}${ppl>1?` (shared by ${ppl})`:''} · ${fw(dg)} of food</p></div>`}).join('');
@@ -1184,9 +1184,10 @@ $('tp-food').addEventListener('change',e=>{const g=e.target.closest('[data-mgrou
   const L=mSlot(d,k),same=L.find(x=>x.fid===p.id),n=Math.max(1,Math.ceil(mPeople()/(p.feeds||1)));
   if(same)same.n=(same.n||1)+n;else L.push({id:newId(),fid:p.id,n,name:p.name,cal:p.cal,g:p.g});save();drawFood()});
 $('tp-food').addEventListener('click',e=>{const t=e.target.closest('button');if(!t)return;const a=t.dataset.mm||t.dataset.mp||t.dataset.mrm;if(!a)return;const[d,k,id]=a.split(':'),L=mSlot(d,k),i=L.findIndex(x=>x.id===id);if(i<0)return;
-  if(t.dataset.mrm||(t.dataset.mm&&(L[i].n||1)<=1))L.splice(i,1);else if(t.dataset.mm)L[i].n--;else L[i].n=(L[i].n||1)+1;save();drawFood()});
+  if(t.dataset.mrm||(t.dataset.mm&&(L[i].n||1)<=1))L.splice(i,1);else if(t.dataset.mm)L[i].n--;else L[i].n=(L[i].n||1)<1?1:(L[i].n||1)+1;save();drawFood()});
 // ---- who carries the food: meals split evenly by weight; all the drinks in one pack, all the hiking snacks in one pack; camp snacks divided
 const SLOTN=Object.fromEntries(SLOTS);
+const fN=n=>{n=n||1;const F={0.25:'¼',0.33:'⅓',0.5:'½',0.67:'⅔',0.75:'¾'};const w=Math.floor(n+1e-9),f=Math.round((n-w)*100)/100;return(w?w:'')+(F[f]||(f?'.'+String(f).slice(2):''))||'0'};   /* ½ for a bag shared over two days */
 function fEntries(){let n=0;try{n=S.track.length?days().length:0}catch(e){}const out=[];
   for(const[d,day]of Object.entries(mDays())){if(+d>n||!day)continue;for(const[k]of SLOTS)for(const it of day[k]||[]){const p=mFood(it),g=mG(it);out.push({d,k,it,w:g==null?0:g*(it.n||1),nw:g==null,grp:(p?p.cat:'')==='Drinks'?'drinks':k==='h'?'hike':''})}}
   return out.sort((a,b)=>a.d-b.d||SLOTS.findIndex(s=>s[0]===a.k)-SLOTS.findIndex(s=>s[0]===b.k))}
@@ -1197,21 +1198,22 @@ function fSplit(all){const P=pkPeople();if(P.length<2)return false;const ids=new
   const light=()=>P.reduce((a,p)=>load[p.id]<load[a.id]||(load[p.id]===load[a.id]&&cnt[p.id]<cnt[a.id])?p:a,P[0]).id,open=E.filter(e=>!ids.has(e.it.by));if(!open.length)return ch;
   const gw=x=>x.E.reduce((a,e)=>a+e.w,0),grps=['drinks','hike'].map(g=>({g,E:open.filter(e=>e.grp===g)})).filter(x=>x.E.length).sort((a,b)=>gw(b)-gw(a));
   for(const x of grps){const has=E.find(e=>e.grp===x.g&&ids.has(e.it.by)),who=has?has.it.by:light();x.E.forEach(e=>{e.it.by=who;load[who]+=e.w;cnt[who]++})}
-  open.filter(e=>!e.grp).sort((a,b)=>b.w-a.w).forEach(e=>{const who=light();e.it.by=who;load[who]+=e.w;cnt[who]++});return true}
+  const bags=new Map();open.filter(e=>!e.grp).forEach(e=>{const k=e.it.bag||e.it.id;(bags.get(k)||bags.set(k,[]).get(k)).push(e)});   /* half bags over two days go in one pack */
+  [...bags.values()].sort((a,b)=>b.reduce((x,e)=>x+e.w,0)-a.reduce((x,e)=>x+e.w,0)).forEach(B=>{const who=light();B.forEach(e=>{e.it.by=who;load[who]+=e.w;cnt[who]++})});return true}
 function fCarryList(who){const P=pkPeople(),E=fEntries();return P.length<2?(who===P[0].id?E:[]):E.filter(e=>e.it.by===who)}
 function drawCarry(){const P=pkPeople();if(P.length<2)return'';const E=fEntries();if(!E.length)return'';
   // the same food on several days is one line: LMNT ×10 · days 1–5
   const range=ds=>{const a=[...new Set(ds.map(Number))].sort((x,y)=>x-y),out=[];for(let i=0;i<a.length;i++){let j=i;while(j+1<a.length&&a[j+1]===a[j]+1)j++;out.push(j>i?a[i]+'–'+a[j]:String(a[i]));i=j}return(a.length>1?'Days ':'Day ')+out.join(', ')};
   return`<h3 style="margin-top:18px">Who carries it</h3><p class="note" style="margin:0 0 6px">Meals are split by weight; drinks and hiking snacks each go in one pack.</p>`+
     P.map(p=>{const L=E.filter(e=>e.it.by===p.id),w=L.reduce((a,e)=>a+e.w,0),G=new Map();
-      L.forEach(e=>{const key=e.it.fid||bk(e.it.name);const g=G.get(key)||{key,name:(mFood(e.it)||e.it).name,n:0,w:0,nw:false,days:[],slots:new Set()};g.n+=e.it.n||1;g.w+=e.w;g.nw=g.nw||e.nw;g.days.push(e.d);g.slots.add(SLOTN[e.k]);G.set(key,g)});
+      L.forEach(e=>{const key=e.it.fid||bk(e.it.name);const g=G.get(key)||{key,name:(mFood(e.it)||e.it).name,n:0,w:0,nw:false,days:[],slots:new Set()};g.n=Math.round((g.n+(e.it.n||1))*100)/100;g.w+=e.w;g.nw=g.nw||e.nw;g.days.push(e.d);g.slots.add(SLOTN[e.k]);G.set(key,g)});
       const R=[...G.values()].sort((a,b)=>a.name.localeCompare(b.name));
-      return`<details class="gcat"><summary><b>${esc(p.n)}</b><span class="note">${R.length} food${R.length===1?'':'s'} · ${fw(w)}</span></summary>${R.map(g=>`<div class="booki pki"><span>${esc(g.name)}${g.n>1?` <small>×${g.n}</small>`:''}<br><small>${range(g.days)} · ${esc([...g.slots].join(', ').toLowerCase())}</small></span><span class="pkctl"><span class="gw">${fw(g.nw?null:g.w)}</span><select class="pkmove" data-mgroup="${esc(p.id)}|${esc(g.key)}" aria-label="Move to"><option value="">Move…</option>${P.filter(q=>q.id!==p.id).map(q=>`<option value="${esc(q.id)}">${esc(q.n)}</option>`).join('')}</select></span></div>`).join('')||'<p class="note" style="margin:4px 0">Nothing yet.</p>'}</details>`}).join('')+'<div class="btns" style="margin-top:6px"><button type="button" class="x" id="msplit">Split it again evenly</button></div>'}
+      return`<details class="gcat"><summary><b>${esc(p.n)}</b><span class="note">${R.length} food${R.length===1?'':'s'} · ${fw(w)}</span></summary>${R.map(g=>`<div class="booki pki"><span>${esc(g.name)}${g.n!==1?` <small>×${fN(g.n)}</small>`:''}<br><small>${range(g.days)} · ${esc([...g.slots].join(', ').toLowerCase())}</small></span><span class="pkctl"><span class="gw">${fw(g.nw?null:g.w)}</span><select class="pkmove" data-mgroup="${esc(p.id)}|${esc(g.key)}" aria-label="Move to"><option value="">Move…</option>${P.filter(q=>q.id!==p.id).map(q=>`<option value="${esc(q.id)}">${esc(q.n)}</option>`).join('')}</select></span></div>`).join('')||'<p class="note" style="margin:4px 0">Nothing yet.</p>'}</details>`}).join('')+'<div class="btns" style="margin-top:6px"><button type="button" class="x" id="msplit">Split it again evenly</button></div>'}
 // the whole trip's food against the pantry, and the recipe shopping list (Food tab and the Trip plan PDF)
 function foodNeeds(){let n=0;try{n=S.track.length?days().length:0}catch(e){}const need={};
   Object.entries(mDays()).forEach(([d,day])=>{if(+d>n||!day)return;SLOTS.forEach(([k])=>(day[k]||[]).forEach(it=>{const key=it.fid||it.name;need[key]=need[key]||{it,n:0};need[key].n+=it.n||1}))});
   const all=Object.values(need),rec=all.filter(({it})=>(mFood(it)||{}).kind==='recipe');
-  const rows=all.filter(x=>!rec.includes(x)).map(({it,n})=>{const p=mFood(it),have=p?p.have||0:0;return{name:p?p.name:it.name,fid:it.fid||(p?p.id:null),n,have,short:Math.max(0,n-have)}}).sort((a,b)=>b.short-a.short||a.name.localeCompare(b.name));
+  const rows=all.filter(x=>!rec.includes(x)).map(({it,n})=>{n=Math.ceil(n-1e-6);const p=mFood(it),have=p?p.have||0:0;   /* half bags on two days are one bag */return{name:p?p.name:it.name,fid:it.fid||(p?p.id:null),n,have,short:Math.max(0,n-have)}}).sort((a,b)=>b.short-a.short||a.name.localeCompare(b.name));
   return{rows,rec,shop:recipeShopping(rec.map(({it,n})=>[it.fid,n]))}}
 // quick plan: tick the foods you'd like for each meal; the app fills every day for everyone, taking turns at random
 let QP=null;   // the open form: {pick:{b:[fid..],..}, all:{b:false..}, skipB, skipD, ask}
@@ -1230,6 +1232,8 @@ function qpFill(){const dd=days(),n=dd.length,ppl=mPeople(),D=mDays(),picks={ski
   for(let i=n+1;D[String(i)];i++)delete D[String(i)];   // days beyond the end of the trip
   const used={},onDay={},isSnack=p=>/snack/i.test(p.cat||'');   // stock is shared between meals; onDay keeps a food to one meal a day when there's a choice
   const need=p=>Math.max(1,Math.ceil(ppl/(p.feeds||1))),left=p=>p.kind==='recipe'?1e9:(p.have||0)-(used[p.id]||0);
+  // a food that feeds more than you: a share of a bag each day, on back-to-back days (feeds 4, two of you: ½ a day, two days a bag)
+  const share=p=>p.kind==='recipe'?1:Math.round(ppl/(p.feeds||1)*100)/100,span=p=>share(p)<1?Math.max(1,Math.floor(1/share(p)+1e-6)):1;
   // use up what's in the pantry first, then take turns; not the same as the day before when there's a choice
   const choose=(pool,avoid,prev)=>{let c=pool.filter(p=>!avoid.has(p.id));if(!c.length)return null;let c1=c.filter(p=>left(p)>=need(p));
     if(!c1.length){const least=Math.min(...c.map(p=>used[p.id]||0));c1=c.filter(p=>(used[p.id]||0)===least)}
@@ -1239,9 +1243,10 @@ function qpFill(){const dd=days(),n=dd.length,ppl=mPeople(),D=mDays(),picks={ski
   for(const[k]of SLOTS){const P=[...QP.pick[k]].map(id=>FOODS().find(p=>p.id===id)).filter(Boolean);picks[k]=P.map(p=>p.id);if(!P.length)continue;
     const daily=P.filter(p=>p.daily),turn=P.filter(p=>!p.daily&&p.kind!=='recipe');let prev=new Set(),lunchN=0;
     const recs=P.filter(p=>!p.daily&&p.kind==='recipe').sort(()=>Math.random()-.5);   // recipes: the first days, each one once
+    const carry=[];
     for(let i=1;i<=n;i++){if((k==='b'&&i===1&&QP.skipB&&n>1)||(k==='d'&&i===n&&QP.skipD&&n>1)||(k==='h'&&dd[i-1].rest))continue;/* no hiking snacks on a rest day */const L=D[String(i)][k],today=onDay[i]||(onDay[i]=new Set());
-      const add=p=>{L.push({id:newId(),fid:p.id,n:need(p),name:p.name,cal:p.cal,g:p.g});today.add(p.id)};
-      daily.forEach(add);
+      const add=(p,bag)=>{const sp=span(p);if(sp>1&&!bag){bag=newId();carry.push({p,left:sp-1,bag})}L.push({id:newId(),fid:p.id,n:sp>1?share(p):need(p),name:p.name,cal:p.cal,g:p.g,...(bag?{bag}:{})});today.add(p.id)};
+      daily.forEach(p=>{const c=carry.find(c=>c.p.id===p.id&&c.left>0);if(c){add(p,c.bag);c.left--}else add(p)});
       if(recs.length){add(recs.shift());continue}
       if(!turn.length)continue;
       // several different foods: hiking snacks 3 a day (4 on days over 6 hours), and a lunch made of snacks takes 3
@@ -1255,6 +1260,9 @@ function qpFill(){const dd=days(),n=dd.length,ppl=mPeople(),D=mDays(),picks={ski
         else{const bars=parts.filter(p=>/lunch/i.test(p.cat||'')),rest=parts.filter(p=>!/lunch/i.test(p.cat||''));count=3;
           if(bars.length&&rest.length){first=bars;pool=rest}else pool=parts}}
       const got=new Set(),avoidDay=new Set([...today]);
+      for(const c of carry){if(c.left>0&&!c.p.daily&&!today.has(c.p.id)&&count>0){add(c.p,c.bag);c.left--;got.add(c.p.id);count--;if(first&&/lunch/i.test(c.p.cat||''))first=null}}   /* the rest of an opened bag */
+      for(let x=carry.length-1;x>=0;x--)if(carry[x].left<=0)carry.splice(x,1);
+      if(count<=0){prev=got;continue}
       if(first){const p=choose(first,new Set([...avoidDay]),prev)||choose(first,new Set(),prev);if(p){got.add(p.id);add(p);count--}}
       for(let c=0;c<count;c++){let p=choose(pool,new Set([...avoidDay,...got]),prev)||choose(pool,got,prev)||(first&&choose(first,got,prev));if(!p)break;got.add(p.id);add(p)}
       prev=got}}
@@ -1798,7 +1806,7 @@ function makePDF(topoImg,mode,measure){
     const box=(x,yy)=>{doc.setDrawColor(90,103,99);doc.setLineWidth(.8);doc.rect(x,yy-8.5,10,10)};
     FP.forEach(({p,F},pi)=>{if(pi)y+=8;need(60);doc.setFillColor(20,53,45);doc.rect(M,y-13,PW-2*M,19,'F');txt(p.n,M+8,y,{s:11.5,b:1,c:[255,255,255]});const sm=`food bag ${fw(F.reduce((a,e)=>a+e.w,0))} · ${F.length} item${F.length===1?'':'s'}`;doc.setFontSize(9);txt(sm,PW-M-8-doc.getTextWidth(sm),y,{s:9,c:[200,220,212]});y+=20;
       [...new Set(F.map(e=>e.d))].forEach(d=>{need(30);txt('Day '+d,M,y,{s:9.5,b:1,c:[90,103,99]});y+=13;
-        F.filter(e=>e.d===d).forEach(e=>{need(15);box(M+2,y);txt((mFood(e.it)||e.it).name+((e.it.n||1)>1?'  ×'+e.it.n:''),M+20,y,{s:9.5,w:330});txt(SLOTN[e.k].toLowerCase(),M+360,y,{s:8.5,c:[90,103,99]});const ws=fw(e.nw?null:e.w);doc.setFontSize(9.5);txt(ws,PW-M-doc.getTextWidth(ws),y,{s:9.5});y+=15});y+=4})})};
+        F.filter(e=>e.d===d).forEach(e=>{need(15);box(M+2,y);txt((mFood(e.it)||e.it).name+((e.it.n||1)!==1?'  ×'+fN(e.it.n):''),M+20,y,{s:9.5,w:330});txt(SLOTN[e.k].toLowerCase(),M+360,y,{s:8.5,c:[90,103,99]});const ws=fw(e.nw?null:e.w);doc.setFontSize(9.5);txt(ws,PW-M-doc.getTextWidth(ws),y,{s:9.5});y+=15});y+=4})})};
   const shopList=()=>{if(!PANTRY)return;const N=foodNeeds(),buy=N.rows.filter(r=>r.short);if(!buy.length&&!N.shop.length)return;
     doc.addPage();y=M+10;txt('Shopping list',M,y,{s:16,b:1});y+=14;txt('Tick each one as it goes in the cart.',M,y,{s:9,c:[90,103,99]});y+=18;
     const box=(x,yy)=>{doc.setDrawColor(90,103,99);doc.setLineWidth(.8);doc.rect(x,yy-8.5,10,10)},right=(s,yy)=>{doc.setFontSize(9.5);txt(s,PW-M-doc.getTextWidth(s),yy,{s:9.5})};
@@ -2227,7 +2235,7 @@ $('tp-plan').addEventListener('click',async e=>{const t=e.target.closest('button
   if(t.dataset.canrm){RUN_CANS.splice(+t.dataset.canrm,1);drawRun();return}
   if(t.id==='runfin'){RUN_UI='finish';const E=(S.food&&S.food.eaten)||{};if(R&&!Object.keys(R.back||{}).length&&Object.keys(E).length){   // what wasn't ticked as eaten came home
       const ate={};Object.keys(E).forEach(key=>{const[d,k,id]=key.split(':');const it=(((S.food.days||{})[d]||{})[k]||[]).find(x=>x.id===id);if(it&&it.fid)ate[it.fid]=(ate[it.fid]||0)+(it.n||1)});
-      R.back={};(R.taken||[]).forEach(t=>{const b=Math.max(0,t.n-(ate[t.fid]||0));if(b)R.back[t.fid]=b})}
+      R.back={};(R.taken||[]).forEach(t=>{const b=Math.max(0,Math.floor(t.n-(ate[t.fid]||0)+1e-6));if(b)R.back[t.fid]=b})}
     drawRun();return}
   if(t.dataset.rback&&R){const T=R.taken[+t.dataset.rback],b=R.back=R.back||{};b[T.fid]=Math.max(0,Math.min(T.n,(b[T.fid]||0)+(+t.dataset.d)));const el=document.querySelector(`[data-rbn="${t.dataset.rback}"]`);if(el)el.textContent=b[T.fid];return}
   if(t.id==='rungo'){const cans=RUN_CANS.filter(c=>c.start!=null);t.disabled=true;
