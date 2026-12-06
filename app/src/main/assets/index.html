@@ -180,9 +180,8 @@ body:not(.ontrip) .ttabs,body:not(.ontrip) #tripbtns,body:not(.ontrip) #tname,bo
   <div>
     <div class="mapbox" id="mapbox"><svg id="map" role="img" aria-label="Route map"></svg>
       <div class="mapctl" id="mapctl"><button id="mzin" aria-label="Zoom in">+</button><button id="mzout" aria-label="Zoom out">−</button><button id="mfit" aria-label="Show whole route">Fit</button><button id="mtopo" aria-pressed="true" hidden>Topo</button></div></div>
-    <p class="hint">Imports GPX, FIT and GeoJSON. From Suunto: save the route, tap Share, open the link and download the GPX, then import it here. Workouts come out of Suunto as FIT, which also works.</p>
-    <p class="hint" id="maphint">Drag to move, pinch to zoom. Tap the route to pick a spot, then make it a camp.</p>
-    <div class="cursor" id="cursor"><span id="curtxt"></span><button class="pri" id="mkcamp">Camp here</button></div>
+    <p class="hint" id="maphint">Pinch to zoom, drag to move. Tap the elevation profile below to see any point.</p>
+    <div class="cursor" id="cursor"><span id="curtxt"></span></div>
   </div>
   <aside>
     <div class="stats" id="stats"></div>
@@ -1396,7 +1395,6 @@ function drawMap(){
   const end=e=>{if(!P.has(e.pointerId))return;const a=[...P.values()],[W,H]=mapSize();
     if(g0&&moved){if(g0.m&&a.length>1){const m=mid(a),k1=Math.max(1,Math.min(131072,g0.v.k*m.d/g0.m.d));const wx=g0.v.cx+(g0.m.x-W/2)/g0.v.k,wy=g0.v.cy+(g0.m.y-H/2)/g0.v.k;view={cx:wx-(m.x-W/2)/k1,cy:wy-(m.y-H/2)/k1,k:k1}}
       else if(!g0.m){const dx=a[0].x-g0.a[0].x,dy=a[0].y-g0.a[0].y;view={...g0.v,cx:g0.v.cx-dx/g0.v.k,cy:g0.v.cy-dy/g0.v.k}}}
-    else if(g0&&!moved&&a.length===1&&e.type==='pointerup'&&proj){const{x,y}=a[0];let b=-1,bd=40*40;proj.xy.forEach(([px,py],i)=>{const d=(px-x)**2+(py-y)**2;if(d<bd){bd=d;b=i}});if(b>=0){P.delete(e.pointerId);g0=null;setCur(b);return}}
     P.delete(e.pointerId);if(P.size){start();moved=true}else{g0=null;drawMap()}};
   svg.addEventListener('pointerup',end);svg.addEventListener('pointercancel',end);
   const zoomAt=(x,y,f)=>{const[W,H]=mapSize(),k1=Math.max(1,Math.min(131072,view.k*f)),wx=view.cx+(x-W/2)/view.k,wy=view.cy+(y-H/2)/view.k;view={cx:wx-(x-W/2)/k1,cy:wy-(y-H/2)/k1,k:k1}};
@@ -1406,7 +1404,6 @@ function drawMap(){
   $('mtopo').onclick=()=>{topoOn=!topoOn;try{localStorage.setItem('trailtopo',topoOn?'on':'off')}catch(e){}drawMap()};}
 function setCur(i){cur=i;const p=S.track[i];$('cursor').classList.add('on');
   $('curtxt').textContent=`${fd(D[i])} along · ${p.ele!=null?fe(p.ele):'no elevation'} · ${ll(p.lat,p.lon)}`;drawMap();drawProf()}
-$('mkcamp').onclick=()=>{if(cur==null)return;const p=S.track[cur];addCamp(cur,p.lat,p.lon);cur=null;$('cursor').classList.remove('on')};
 function addCamp(idx,lat,lon){S.camps.push({id:Date.now()+Math.random(),idx,lat,lon,name:'Camp '+(S.camps.length+1)});rebuild();save();all();toast('Camp added')}
 
 /* ---------- profile ---------- */
@@ -1449,7 +1446,7 @@ function drawSide(){
   if(!t.length){$('stats').innerHTML='';$('camps').innerHTML='<p class="note">Load a route to start adding nights.</p>';return}
   const a=seg(0,t.length-1),dd=days();
   $('stats').innerHTML=[[fd(a.dist),'distance'],[dd.length+(dd.length>1?' days':' day'),(dd.length-1)+(dd.length-1===1?' night':' nights')],['+'+fe(a.up),'gain'],['−'+fe(a.dn),'loss']].map(([b,s])=>`<div class="stat"><b>${esc(b)}</b><small>${s}</small></div>`).join('');
-  $('camps').innerHTML=S.camps.length?S.camps.map((c,i)=>{const off=hav(c,t[c.idx]);return`<div class="camp"><div class="tri" style="background:${COLORS[i%COLORS.length]}">${i+1}</div><div><div class="cnrow"><input data-id="${c.id}" class="cn" value="${esc(c.name)}" aria-label="Camp ${i+1} name"><input data-id="${c.id}" class="cres" value="${esc(c.res||'')}" placeholder="Site #" aria-label="Camp ${i+1} site or reservation number"></div><div class="co">${ll(c.lat,c.lon)} · ${fd(D[c.idx])} in${off>30?' · '+fe(off)+' off trail':''}${t[c.idx].ele!=null?' · '+fe(t[c.idx].ele):''}</div>${c.lay?'':`<div class="restrow">${c.rest?`<button class="x" data-crest="${c.id}" data-d="-1" aria-label="One less rest day">−</button><span>${c.rest} rest day${c.rest>1?'s':''} here</span><button class="x" data-crest="${c.id}" data-d="1" aria-label="One more rest day">+</button>`:`<button class="x" data-crest="${c.id}" data-d="1">+ Rest day here</button>`}</div>`}</div>${c.leg?'<span class="note">End of Day '+(c.li+1)+'</span>':`<button class="x" data-del="${c.id}" aria-label="Remove ${esc(c.name)}">Remove</button>`}</div>`}).join(''):'<p class="note">No nights yet. Tap the map or profile, or enter coordinates.</p>';
+  $('camps').innerHTML=S.camps.length?S.camps.map((c,i)=>{const off=hav(c,t[c.idx]);return`<div class="camp"><div class="tri" style="background:${COLORS[i%COLORS.length]}">${i+1}</div><div><div class="cnrow"><input data-id="${c.id}" class="cn" value="${esc(c.name)}" aria-label="Camp ${i+1} name"><input data-id="${c.id}" class="cres" value="${esc(c.res||'')}" placeholder="Site #" aria-label="Camp ${i+1} site or reservation number"></div><div class="co">${ll(c.lat,c.lon)} · ${fd(D[c.idx])} in${off>30?' · '+fe(off)+' off trail':''}${t[c.idx].ele!=null?' · '+fe(t[c.idx].ele):''}</div>${c.lay?'':`<div class="restrow">${c.rest?`<button class="x" data-crest="${c.id}" data-d="-1" aria-label="One less rest day">−</button><span>${c.rest} rest day${c.rest>1?'s':''} here</span><button class="x" data-crest="${c.id}" data-d="1" aria-label="One more rest day">+</button>`:`<button class="x" data-crest="${c.id}" data-d="1">+ Rest day here</button>`}</div>`}</div>${c.leg?'<span class="note">End of Day '+(c.li+1)+'</span>':`<button class="x" data-del="${c.id}" aria-label="Remove ${esc(c.name)}">Remove</button>`}</div>`}).join(''):'<p class="note">No nights yet. Add them in the route builder, or by GPS below.</p>';
   const PO=(S.pois||[]).map(p=>({p,i:legOff(p.legId)+p.k})).sort((a,b)=>a.i-b.i);$('poibox').hidden=!PO.length;
   $('pois').innerHTML=PO.map(({p,i},n)=>{const un=NONAME.test((p.name||'').trim());return`<div class="camp"><svg width="32" height="36" viewBox="0 0 32 36" aria-hidden="true"><rect x="10" y="12" width="12" height="12" transform="rotate(45 16 18)" fill="#fff" stroke="currentColor" stroke-width="2"/></svg><div><input data-pid="${p.id}" class="pn" value="${un?'':esc(p.name)}" placeholder="${un?'Unnamed, add a name':'Name'}" aria-label="Point ${n+1} name"><div class="co">${ll(p.lat,p.lon)} · ${fd(D[Math.min(i,D.length-1)])} in${un?' · not shown':''}</div></div><button class="x" data-pdel="${p.id}" aria-label="Remove ${esc(p.name)}">Remove</button></div>`}).join('');
 }
