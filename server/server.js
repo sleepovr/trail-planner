@@ -446,7 +446,7 @@ async function api(req, res, url) {
     const load = async () => { try { const g = JSON.parse(await fsp.readFile(file, 'utf8')); return g && g.items ? g : { items: {} }; } catch (e) { return { items: {} }; } };
     const num = (v, max, dp) => { if (v === '' || v == null) return null; const n = Number(v); return Number.isFinite(n) && n >= 0 && n < max ? (dp ? Math.round(n * 10) / 10 : Math.round(n)) : null; };
     const clean = (it, id) => { const t = (v, n) => String(v == null ? '' : v).slice(0, n).trim();
-      return { id, name: t(it.name, 200), cat: t(it.cat, 60) || 'Other', g: num(it.g, 1e5), cal: num(it.cal, 1e5), have: num(it.have, 1e5) || 0, feeds: Math.max(0.5, Math.min(20, num(it.feeds, 21, true) || 1)), daily: !!it.daily, notes: t(it.notes, 500), updated: Date.now(),
+      return { id, name: t(it.name, 200), cat: t(it.cat, 60) || 'Other', g: num(it.g, 1e5), cal: num(it.cal, 1e5), have: num(it.have, 1e5) || 0, feeds: Math.max(0.5, Math.min(20, num(it.feeds, 21, true) || 1)), daily: !!it.daily, whole: !!it.whole, notes: t(it.notes, 500), updated: Date.now(),
         ...(/^\d{8,14}$/.test(String(it.code || '')) ? { code: String(it.code) } : {}),
         ...(it.kind === 'recipe' ? { kind: 'recipe', water: num(it.water, 1e4), steps: t(it.steps, 5000), url: /^https?:\/\//i.test(String(it.url || '')) ? t(it.url, 500) : '',
           ings: (Array.isArray(it.ings) ? it.ings : []).slice(0, 60).map(x => ({ name: t(x && x.name, 100), amt: t(x && x.amt, 60), qty: num(x && x.qty, 1e5, true), unit: t(x && x.unit, 20) })).filter(x => x.name) } : {}) }; };
