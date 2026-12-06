@@ -1,7 +1,12 @@
-# Trippin' in the Trees v3.261211 (Android)
+# Trippin' in the Trees v3.261212 (Android)
 
 Plan multi-day hikes from your Suunto routes: campsites, daily distance, climbing and time,
 your own pace, and a PDF for your emergency contact.
+
+## 3.261212
+- Split evenly removed from the Route tab (campsites are always chosen); the sample trip places its two camps directly.
+- Who carries it: one line per food per person (LMNT ×8 · Days 1–4 · hiking snacks), and Move hands all of it over. Food without weights is shared out by number of items instead of all going to the first person.
+- Shorter on-screen notes: descriptions that repeated the Help page are removed or cut to one line.
 
 ## 3.261211
 - Plan the meals: Fill the days did nothing in 3.261210 (a comment in the rest-day change hid the rest of a line). Fixed.
@@ -391,5 +396,5 @@ Map data © OpenStreetMap contributors, SRTM; map style © OpenTopoMap (CC-BY-SA
 ## Updating the planner
 
 The whole planner is one file: `app/src/main/assets/index.html`. Replace it and press Run again.
-Version is set in `app/build.gradle` (`versionName '3.261211'`, `versionCode 3261211`).
+Version is set in `app/build.gradle` (`versionName '3.261212'`, `versionCode 3261212`).
 Scheme: MAJOR.YYMMRR, release count restarts at 01 each month and with each new major version; versionCode = MAJOR × 1,000,000 + YYMMRR. The server image uses the same version.
