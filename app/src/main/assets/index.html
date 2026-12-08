@@ -1977,7 +1977,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-go],[data-
 // ---- route builder (server only): tap points, BRouter on the server joins them along trails
 const BLD={wps:[],segs:[],mode:'trail',v:{lat:49.6,lon:-115.8,z:10},seq:0};
 try{const d=JSON.parse(localStorage.getItem('trailbuild')||'null');if(d&&Array.isArray(d.wps)){Object.assign(BLD,{editing:d.editing||null,...(d.ret!=null?{ret:d.ret}:{}),wps:d.wps,segs:(d.segs||[]).map(g=>g.state==='ok'?g:{...g,state:'todo'}),v:d.v||BLD.v,mode:d.mode||'trail'});if(d.name)setTimeout(()=>{$('bname').value=d.name})}}catch(e){}
-function bSave(){try{localStorage.setItem('trailbuild',JSON.stringify({wps:BLD.wps,segs:BLD.segs.map(g=>({mode:g.mode,state:g.state==='ok'?'ok':'todo',pts:g.state==='ok'?g.pts:[],...(g.back?{back:true}:{})})),...(BLD.ret!=null?{ret:BLD.ret}:{}),v:BLD.v,mode:BLD.mode,name:$('bname').value,editing:BLD.editing||null}))}catch(e){}}
+function bSave(){try{localStorage.setItem('trailbuild',JSON.stringify({wps:BLD.wps,segs:BLD.segs.map(g=>({mode:g.mode,state:g.state==='ok'?'ok':'todo',pts:g.state==='ok'?g.pts:[],...(g.back?{back:true}:{}),...(g.state==='ok'&&g.gap!=null?{gap:g.gap}:{})})),...(BLD.ret!=null?{ret:BLD.ret}:{}),v:BLD.v,mode:BLD.mode,name:$('bname').value,editing:BLD.editing||null}))}catch(e){}}
 const W2=z=>256*Math.pow(2,z);
 const bProj=(lat,lon,z)=>{const s=Math.sin(lat*Math.PI/180);return[(lon+180)/360*W2(z),(.5-Math.log((1+s)/(1-s))/(4*Math.PI))*W2(z)]};
 const bUnproj=(x,y,z)=>{const lon=x/W2(z)*360-180,n=Math.PI-2*Math.PI*y/W2(z);return[180/Math.PI*Math.atan(.5*(Math.exp(n)-Math.exp(-n))),lon]};
@@ -1999,7 +1999,8 @@ function bRender(){const m=$('bmap');if(!m||!m.offsetParent)return;const[W,H]=bS
   bCampsLoad();
   let h='';const P=(a,b)=>bToScreen(a,b).map(v=>v.toFixed(1)).join(',');
   BLD.segs.forEach((g,i)=>{const a=BLD.wps[i],b=BLD.wps[i+1];if(!a||!b)return;
-    if(g.state==='ok'&&g.pts.length>1){const d=g.pts.map(p=>P(p[0],p[1])).join(' ');h+=`<polyline points="${d}" fill="none" stroke="#fff" stroke-width="7" stroke-linejoin="round" stroke-linecap="round" opacity=".9"/><polyline points="${d}" fill="none" stroke="${g.mode==='line'?'#7a4fd1':'#f26b1d'}" stroke-width="4" stroke-linejoin="round" stroke-linecap="round" ${g.mode==='line'?'stroke-dasharray="8 6"':g.back?'stroke-dasharray="2 9"':''}/>`}
+    if(g.state==='ok'&&g.pts.length>1){const d=g.pts.map(p=>P(p[0],p[1])).join(' ');h+=`<polyline points="${d}" fill="none" stroke="#fff" stroke-width="7" stroke-linejoin="round" stroke-linecap="round" opacity=".9"/><polyline points="${d}" fill="none" stroke="${g.mode==='line'?'#7a4fd1':'#f26b1d'}" stroke-width="4" stroke-linejoin="round" stroke-linecap="round" ${g.mode==='line'?'stroke-dasharray="8 6"':g.back?'stroke-dasharray="2 9"':''}/>`;
+      if(g.gap!=null&&g.pts[g.gap+1]){const q=P(g.pts[g.gap][0],g.pts[g.gap][1])+' '+P(g.pts[g.gap+1][0],g.pts[g.gap+1][1]);h+=`<polyline points="${q}" fill="none" stroke="#fff" stroke-width="5"/><polyline points="${q}" fill="none" stroke="#7a4fd1" stroke-width="4" stroke-dasharray="8 6"/>`}}
     else h+=`<line x1="${P(a.lat,a.lon).split(',')[0]}" y1="${P(a.lat,a.lon).split(',')[1]}" x2="${P(b.lat,b.lon).split(',')[0]}" y2="${P(b.lat,b.lon).split(',')[1]}" stroke="${g.state==='err'?'#b3261e':'#15201d'}" stroke-width="3" stroke-dasharray="3 6" opacity=".7"/>`});
   if(BLD.v.z>=11){const lab=BLD.v.z>=13;for(const c of BCAMP.sites){if(BLD.wps.some(w=>w.camp&&Math.abs(w.lat-c.lat)<1e-5&&Math.abs(w.lon-c.lon)<1e-5))continue;const[x,y]=bToScreen(c.lat,c.lon);if(x<-20||y<-20||x>bSize()[0]+20||y>bSize()[1]+20)continue;
     h+=`<path d="M${x.toFixed(1)} ${(y-9).toFixed(1)}l8 13h-16z" fill="${c.kind==='hut'?'#8a4fb8':'#2e7d4f'}" stroke="#fff" stroke-width="1.5"/>`+(lab&&c.name?`<text x="${(x+10).toFixed(1)}" y="${(y+4).toFixed(1)}" font-size="12" font-weight="700" fill="#15201d" paint-order="stroke" stroke="#fff" stroke-width="3">${esc(c.name)}</text>`:'')}}
@@ -2024,18 +2025,33 @@ function bStats(){const pts=bFillEle(bPts());let d=0,up=0,dn=0,ref=null;for(let 
   $('bhint').textContent=BLD.sel!=null?'Point selected: drag it, Remove point, or Night here. Tap it again to unselect.':BLD.wps.length>1?'Tap to add the next point. Drag any point to move it; drag a + to bend a stretch.':BLD.wps.length?'Tap to add the next point. Undo removes the last one.':'Tap the start, then tap points along the way. Each stretch follows the mapped trails.'}
 function bStatus(t,err){const e=$('bstat');e.textContent=t||'';e.classList.toggle('err',!!err)}
 function bLine(a,b){return[[a.lat,a.lon,null],[b.lat,b.lon,null]]}
-async function bRoute(i){const g=BLD.segs[i];if(!g||g.state==='load')return;const a=BLD.wps[i],b=BLD.wps[i+1];
+const GAPMAX=150;   // longest break in the trail map (a cable car, a ferry, a missing bit of trail) that's joined off trail automatically
+async function bTry(p,q,live){for(let n=0;n<40;n++){if(!live())throw'stale';let r;try{r=await SRV.req('POST','/api/route',{pts:[p,q]})}catch(e){if(/sign in/i.test(e.message||''))throw e;return null}
+  if(r&&r.pending){await new Promise(z=>setTimeout(z,3000));continue}return r&&r.pts&&r.pts.length>1?r.pts:null}return null}
+// the trail map breaks somewhere between a and b: follow the trail from each end as far as it goes, then join the two ends off trail if they're close
+async function bBridge(a,b,live){const L=hav(a,b),n=Math.max(2,Math.ceil(L/40)),at=k=>[a.lat+(b.lat-a.lat)*k/n,a.lon+(b.lon-a.lon)*k/n],A=[a.lat,a.lon],Z=[b.lat,b.lon];
+  let lo=0,hi=n,fr=null;while(hi-lo>1){const m=(lo+hi)>>1,r=await bTry(A,at(m),live);if(r){lo=m;fr=r}else hi=m}
+  let lo2=0,hi2=n,bkr=null;while(hi2-lo2>1){const m=(lo2+hi2)>>1,r=await bTry(at(m),Z,live);if(r){hi2=m;bkr=r}else lo2=m}
+  const F=fr||[[a.lat,a.lon,null]],Bk=bkr||[[b.lat,b.lon,null]],e=F[F.length-1],s=Bk[0],gap=hav({lat:e[0],lon:e[1]},{lat:s[0],lon:s[1]});
+  return gap<=GAPMAX?{pts:[...F,...Bk],at:F.length-1,gap}:{gap,part:!!(fr||bkr)}}
+async function bRoute(i){const g=BLD.segs[i];if(!g||g.state==='load')return;const a=BLD.wps[i],b=BLD.wps[i+1];delete g.gap;
   if(g.mode==='line'){Object.assign(g,{state:'ok',pts:bLine(a,b)});bAfter();return}
-  const my=++BLD.seq;g.state='load';g.tok=my;bStats();bDraw();bStatus('Finding the trail…');
-  try{const r=await SRV.req('POST','/api/route',{pts:[[a.lat,a.lon],[b.lat,b.lon]]});if(BLD.segs[i]!==g||g.tok!==my)return;
+  const my=++BLD.seq,live=()=>BLD.segs[i]===g&&g.tok===my;g.state='load';g.tok=my;bStats();bDraw();bStatus('Finding the trail…');
+  let r,note='';try{r=await SRV.req('POST','/api/route',{pts:[[a.lat,a.lon],[b.lat,b.lon]]})}catch(e){r={err:e}}
+  if(!live())return;
+  if(r.err){bStatus('The trail map has a break here. Finding where the trail stops…');let j=null;
+    try{j=await bBridge(a,b,live)}catch(x){if(x==='stale'||!live())return;r.err=x}
+    if(!live())return;
+    if(j&&j.pts){r={pts:j.pts};g.gap=j.at;note=`The trail map has a ${Math.round(j.gap)} m break here (a cable car, ferry or missing bit of trail). It's joined off trail, shown dashed.`}
+    else{g.state='err';bStatus((r.err.message||'Trail routing failed')+(j&&j.part?` The trail stops ${Math.round(j.gap)} m from where it picks up again, more than the ${GAPMAX} m joined automatically.`:'')+' Drawn as a straight line for now: add a point at each end of the break, or switch to Off trail.',true);Object.assign(g,{state:'ok',mode:'line',pts:bLine(a,b)});bAfter();return}}
+  {
     if(r.pending){g.state='wait';const t=(r.tiles||[]).map(x=>x.error?`${x.name} failed (${x.error}), retrying`:x.total?`${Math.round(x.got/1e6)} of ${Math.round(x.total/1e6)} MB`:'starting').join(', ');
       bStatus('Getting the trail map for this area, first time only: '+t);bStats();setTimeout(()=>{if(BLD.segs[i]===g&&g.state==='wait'){g.state='todo';bRoute(i)}},3000);return}
     Object.assign(g,{state:'ok',pts:r.pts});
     // join neatly: move the points onto where the trail starts and ends
     if(i===0&&!BLD.wps[0].camp)Object.assign(BLD.wps[0],{lat:r.pts[0][0],lon:r.pts[0][1]});const e=r.pts[r.pts.length-1];if(!BLD.wps[i+1].camp)Object.assign(BLD.wps[i+1],{lat:e[0],lon:e[1]});
     const nx=BLD.segs[i+1];if(nx&&nx.state==='ok'&&nx.mode==='line')nx.pts=bLine(BLD.wps[i+1],BLD.wps[i+2]);
-    bStatus('')}
-  catch(e){if(BLD.segs[i]!==g)return;g.state='err';bStatus((e.message||'Trail routing failed')+' Drawn as a straight line for now: Undo, or switch to Off trail.',true);Object.assign(g,{state:'ok',mode:'line',pts:bLine(a,b)})}
+    bStatus(note);if(note)toast(note)}
   bAfter()}
 function bAfter(){if(BLD.ret!=null&&BLD.ret>=BLD.wps.length-1)delete BLD.ret;bSave();bStats();bDraw();const n=BLD.segs.findIndex(g=>g.state==='todo');if(n>=0)bRoute(n)}
 function bAdd(lat,lon,camp){const w={lat,lon};if(camp)w.camp=camp;BLD.wps.push(w);if(BLD.wps.length>1){BLD.segs.push({mode:BLD.mode,state:'todo',pts:[]});bRoute(BLD.segs.length-1)}bAfter()}
@@ -2085,7 +2101,7 @@ $('boabx').onclick=()=>{$('boabask').hidden=true};
 // out and back: the same trail in reverse, drawn dotted. Same campsites: the nights on the way out, in reverse
 // (with three camps out, night 4 is camp 2, night 5 camp 1, then out to the trailhead). Pick new: choose them on the way back.
 function bOab(same){const n=BLD.wps.length;if(n<2)return;$('boabask').hidden=true;
-  const back=BLD.wps.slice(0,-1).reverse().map(w=>({lat:w.lat,lon:w.lon,...(same&&w.camp?{camp:{...w.camp}}:{})})),bs=BLD.segs.slice().reverse().map(g=>({mode:g.mode,state:'ok',pts:g.pts.slice().reverse(),back:true}));
+  const back=BLD.wps.slice(0,-1).reverse().map(w=>({lat:w.lat,lon:w.lon,...(same&&w.camp?{camp:{...w.camp}}:{})})),bs=BLD.segs.slice().reverse().map(g=>({mode:g.mode,state:'ok',pts:g.pts.slice().reverse(),back:true,...(g.gap!=null?{gap:g.pts.length-2-g.gap}:{})}));
   BLD.ret=n-1;BLD.wps.push(...back);BLD.segs.push(...bs);bAfter();toast(same?'Added the way back with the same campsites':'Added the way back. Tap tents on the dotted line for its nights.')}
 $('boabsame').onclick=()=>bOab(true);$('boabnew').onclick=()=>bOab(false);
 $('bfit').onclick=bFit;
@@ -2111,7 +2127,7 @@ function bCampsFor(tr,at,old){const byName=new Map((old||[]).filter(c=>c.name).m
     return{id:Date.now()+n,name,res:w.camp.res||(was&&was.res)||'',...(was&&was.rest?{rest:was.rest}:{}),lat:tr[at[i]].lat,lon:tr[at[i]].lon,legId:1,k:at[i],idx:at[i]}})}
 // the far end, when it's a campsite: its name becomes the night there if the trip turns into an out-and-back
 const bEndCamp=leg=>{const w=BLD.wps[BLD.wps.length-1];if(w&&w.camp&&w.camp.name&&w.camp.name!=='Night'&&!/^Camp \d+$/.test(w.camp.name)){leg.camp=w.camp.name;if(w.camp.res)leg.campRes=w.camp.res}return leg};
-const bBuilt=()=>({wps:BLD.wps.map(w=>({...w})),segs:BLD.segs.map(g=>({mode:g.mode,state:'ok',pts:g.pts,...(g.back?{back:true}:{})})),...(BLD.ret!=null?{ret:BLD.ret}:{}),v:{...BLD.v}});
+const bBuilt=()=>({wps:BLD.wps.map(w=>({...w})),segs:BLD.segs.map(g=>({mode:g.mode,state:'ok',pts:g.pts,...(g.back?{back:true}:{}),...(g.gap!=null?{gap:g.gap}:{})})),...(BLD.ret!=null?{ret:BLD.ret}:{}),v:{...BLD.v}});
 const bRet=at=>BLD.ret!=null&&at[BLD.ret]!=null?{retFrom:at[BLD.ret]}:{};   /* where the way back starts on the trip's track */
 function bNewTrip(){const at=[],tr=bTrack(at);if(tr.length<2)return;const name=$('bname').value.trim()||'New route';stash();
   load({name,units:S.units,legs:[bEndCamp({id:1,name,track:tr})],camps:bCampsFor(tr,at),f:{},built:bBuilt(),...bRet(at)});BLD.editing={id:S.id||'cur'};bSave();save();go('trip','route');toast('Trip made. Set the nights and dates next.')}
@@ -2125,7 +2141,7 @@ $('bnew').onclick=bNewTrip;
 function bEditTrip(){if(!S.track.length)return toast('This trip has no route yet');if(S.legs.some(l=>l.lay))return toast("This trip has a rest day or day hike, which the builder can't keep. Remove those days first, or build a new route.");
   const hadDraft=BLD.wps.length>1&&!(BLD.editing&&BLD.editing.id===(S.id||'cur'));
   let wps,segs;const B=S.built;
-  delete BLD.ret;if(B&&B.wps&&B.segs&&B.segs.length===B.wps.length-1){wps=B.wps.map(w=>({...w}));segs=B.segs.map(g=>({mode:g.mode,state:'ok',pts:g.pts,...(g.back?{back:true}:{})}));if(B.ret!=null)BLD.ret=B.ret}
+  delete BLD.ret;if(B&&B.wps&&B.segs&&B.segs.length===B.wps.length-1){wps=B.wps.map(w=>({...w}));segs=B.segs.map(g=>({mode:g.mode,state:'ok',pts:g.pts,...(g.back?{back:true}:{}),...(g.gap!=null?{gap:g.gap}:{})}));if(B.ret!=null)BLD.ret=B.ret}
   else{const T=S.track,stops=[0,...(S.camps||[]).map(c=>c.idx).filter(k=>k>0&&k<T.length-1),T.length-1].sort((a,b)=>a-b).filter((k,i,a)=>i===0||k>a[i-1]);
     wps=stops.map((k,i)=>{const w={lat:T[k].lat,lon:T[k].lon};const c=(S.camps||[]).find(c=>c.idx===k);if(c&&i>0&&i<stops.length-1)w.camp={name:c.name||'Camp',res:c.res||''};return w});
     segs=stops.slice(1).map((k,i)=>({mode:'trail',state:'ok',pts:T.slice(stops[i],k+1).map(p=>[p.lat,p.lon,p.ele??null])}))}
