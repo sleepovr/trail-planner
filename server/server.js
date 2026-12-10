@@ -86,6 +86,20 @@ async function writeAtomic(file, text) {
   await fsp.rename(tmp, file);
 }
 
+// ---------- who's been here (owner only; email, first/last visit, days used, app or web page, country; no IP addresses) ----------
+const SEEN_FILE = () => path.join(DATA, 'seen.json');
+let SEEN = null, seenTimer = null;
+function seenLoad() { if (SEEN) return SEEN; try { SEEN = JSON.parse(fs.readFileSync(SEEN_FILE(), 'utf8')) || {}; } catch (e) { SEEN = {}; } return SEEN; }
+function seenNote(email, req) {
+  const s = seenLoad(), now = Date.now(), day = new Date(now).toISOString().slice(0, 10);
+  const r = s[email] || (s[email] = { first: now, last: 0, days: 0, lastDay: '', app: 0, web: 0 });
+  const isApp = /TrippinInTheTrees/.test(String(req.headers['user-agent'] || ''));
+  const cc = String(req.headers['cf-ipcountry'] || '').toUpperCase();
+  if (r.lastDay !== day) { r.days++; r.lastDay = day; }
+  if (now - r.last < 60e3 && r[isApp ? 'app' : 'web'] && (!cc || r.cc === cc)) { r.last = now; } else { r.last = now; r[isApp ? 'app' : 'web'] = now; if (/^[A-Z]{2}$/.test(cc) && cc !== 'XX' && cc !== 'T1') r.cc = cc; }
+  if (!seenTimer) seenTimer = setTimeout(() => { seenTimer = null; writeAtomic(SEEN_FILE(), JSON.stringify(SEEN)).catch(e => log('Could not save seen.json:', e.message)); }, 30e3);
+}
+
 // a recipe as stored (shared recipes; pantry recipes use the same fields)
 function cleanRecipe(it, id) {
   const t = (v, n) => String(v == null ? '' : v).slice(0, n).trim();
@@ -329,6 +343,12 @@ async function api(req, res, url) {
   if (p === '/api/health') return json(res, 200, { ok: true, version: VERSION });
   const email = await whoIs(req);
   const dir = await ensureUser(email);
+  seenNote(email, req);
+  if (p === '/api/seen') { // owner only
+    if (!(ADMIN && email === ADMIN)) return json(res, 403, { error: 'Only the server owner can do that' });
+    const s = seenLoad();
+    return json(res, 200, { people: Object.keys(s).map(e => ({ email: e, first: s[e].first, last: s[e].last, days: s[e].days, app: s[e].app || 0, web: s[e].web || 0, cc: s[e].cc || '' })).sort((a, b) => b.last - a.last) });
+  }
   if (p === '/api/me') return json(res, 200, { email, version: VERSION, admin: !!ADMIN && email === ADMIN, print: !!PRINT_URL && !!ADMIN && email === ADMIN, apk: !!apkFile(), friends: FRIENDS.configured() });
   if (p === '/api/friends') { // who may sign in (admin only)
     if (!(ADMIN && email === ADMIN)) return json(res, 403, { error: 'Only the server owner can do that' });
@@ -618,5 +638,5 @@ const BARCODES = require('./barcodes.js')({ DATA, guardedGet, writeAtomic, log }
 const codeLog = new Map();
 const MERGE = require('./merge.js');
 const RECIPES = require('./recipes.js');
-for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => { ROUTING.stop(); process.exit(0); });
+for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => { ROUTING.stop(); if (seenTimer && SEEN) { try { fs.writeFileSync(SEEN_FILE(), JSON.stringify(SEEN)); } catch (e) {} } process.exit(0); });
 server.listen(PORT, () => log(`Trippin' in the Trees server ${VERSION} on port ${PORT}; data in ${DATA}; ${CF_TEAM ? 'Cloudflare Access: ' + CF_TEAM : 'Cloudflare Access not set'}${LOCAL_USER ? '; home-network user: ' + LOCAL_USER : ''}`));
