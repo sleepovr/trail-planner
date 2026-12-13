@@ -388,6 +388,12 @@ async function api(req, res, url) {
     return json(res, 200, { results: OSM.search(text, parseFloat(q.get('lat')), parseFloat(q.get('lon'))) });
   }
   if (p === '/api/osm/status') return json(res, 200, OSM.status());
+  if (p === '/api/gauges' && req.method === 'POST') { // river gauges near named crossings (Environment Canada)
+    let b; try { b = JSON.parse(await readBody(req) || '{}'); } catch (e) { return json(res, 400, { error: 'Bad request' }); }
+    const items = Array.isArray(b.items) ? b.items.filter(i => i && typeof i.name === 'string' && i.name.length <= 120 && Number.isFinite(i.lat) && Number.isFinite(i.lon)) : [];
+    if (!items.length) return json(res, 400, { error: 'Send [{name, lat, lon}]' });
+    return json(res, 200, { list: await GAUGES.lookup(items) });
+  }
   if (p === '/api/crossings' && req.method === 'POST') { // water crossings along a route, from the local map data
     let b; try { b = JSON.parse(await readBody(req) || '{}'); } catch (e) { return json(res, 400, { error: 'Bad request' }); }
     const pts = Array.isArray(b.pts) ? b.pts : [];
@@ -644,6 +650,7 @@ const OSM = require('./osm.js')({ DATA, log, UA });
 const FRIENDS = require('./friends.js')({ log, UA });
 const WEIGHTS = require('./weights.js')({ DATA, guardedGet, log });
 const BARCODES = require('./barcodes.js')({ DATA, guardedGet, writeAtomic, log });
+const GAUGES = require('./gauges.js')({ DATA, guardedGet, log });
 const codeLog = new Map();
 const MERGE = require('./merge.js');
 const RECIPES = require('./recipes.js');
