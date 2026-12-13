@@ -28,22 +28,27 @@ function join(p) {
 const times = rec => { const pu = (rec.data && rec.data.pu) || rec.pu || {}, t = rec.updated || 0, o = {}; for (const k of PARTS) o[k] = +pu[k] || t; return o; };
 // incoming = what a device sends, stored = what the server has. Returns the merged record and any part changed in both places.
 function mergeTrip(incoming, stored) {
-  if (!stored || stored.deleted || !stored.data) { const r = { ...incoming }; delete r.base; if (r.data) { r.data = { ...r.data, pu: times(incoming), sb: times(incoming) }; r.pu = r.data.pu; } return { rec: r, conflicts: [] }; }
+  if (!stored || stored.deleted || !stored.data) { const r = { ...incoming }; delete r.base; if (r.data) { r.data = { ...r.data, pu: times(incoming), sb: times(incoming) }; delete r.data.keep; r.pu = r.data.pu; } return { rec: r, conflicts: [], same: true }; }
   const ti = times(incoming), ts = times(stored), base = (incoming.data && incoming.data.sb) || null;
   const pi = split(incoming.data), ps = split(stored.data), out = {}, pu = {}, conflicts = [];
   // an older app may not know a part at all (no pack before 3.261104, no food before 3.261114): never let that wipe the part
   const ipu = (incoming.data && incoming.data.pu) || {};
   for (const k of PARTS) if (!(k in ipu) && (Object.values(pi[k]).every(v => v === undefined || (v && typeof v === 'object' && !Object.keys(v).length)))) ti[k] = 0;
+  // parts the device left out (unchanged on it since it last synced): keep what's stored
+  const keep = new Set((incoming.data && Array.isArray(incoming.data.keep)) ? incoming.data.keep : []);
+  for (const k of keep) if (PARTS.includes(k)) ti[k] = 0;
   for (const k of PARTS) {
     const mine = ti[k] >= ts[k];
     out[k] = mine ? pi[k] : ps[k]; pu[k] = Math.max(ti[k], ts[k]);
     if (base && ti[k] > (+base[k] || 0) && ts[k] > (+base[k] || 0) && ti[k] !== ts[k]) conflicts.push({ part: k, kept: mine ? 'this' : 'other' });
   }
-  const data = { ...join(out), pu, sb: pu };
+  const data = { ...join(out), pu, sb: pu }; delete data.keep;
+  // same: the device already has everything in the result (each part is its own, or a stored part no newer than what it last saw)
+  const same = PARTS.every(k => keep.has(k) ? ts[k] <= (base ? (+base[k] || 0) : 0) : ti[k] >= ts[k]);
   const routeFrom = ti.route >= ts.route ? incoming : stored;
   const rec = { ...stored, ...incoming, id: stored.id, name: data.name || routeFrom.name, updated: Math.max(incoming.updated || 0, stored.updated || 0), start: (data.f && data.f.start) || '', days: routeFrom.days, dist: routeFrom.dist, pu, data };
   delete rec.base; delete rec.deleted;
-  return { rec, conflicts };
+  return { rec, conflicts, same };
 }
 // saved people, contacts, vehicles and devices: newer copy of each item (u), deletions kept in gone
 const KINDS = ['people', 'contacts', 'vehicles', 'devices'];

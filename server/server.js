@@ -80,6 +80,16 @@ async function ensureUser(email) {
   if (!fs.existsSync(prof)) await writeAtomic(prof, JSON.stringify({ email, created: new Date().toISOString() }));
   return d;
 }
+// trip list entries without the trip itself, remembered until the file changes
+const SUMMARY = new Map();
+async function tripSummary(file) {
+  const st = await fsp.stat(file), c = SUMMARY.get(file);
+  if (c && c.m === st.mtimeMs && c.z === st.size) return c.r;
+  const r = JSON.parse(await fsp.readFile(file, 'utf8'));
+  const sum = r.deleted ? { id: r.id, deleted: true, updated: r.updated } : { id: r.id, name: r.name, updated: r.updated, start: r.start, days: r.days, dist: r.dist, pu: r.pu || (r.data && r.data.pu) || null };
+  SUMMARY.set(file, { m: st.mtimeMs, z: st.size, r: sum }); if (SUMMARY.size > 5000) SUMMARY.delete(SUMMARY.keys().next().value);
+  return sum;
+}
 async function writeAtomic(file, text) {
   const tmp = file + '.' + process.pid + '.' + Date.now() + '.tmp';
   await fsp.writeFile(tmp, text);
@@ -427,8 +437,14 @@ async function api(req, res, url) {
   if (p === '/api/trips' && req.method === 'GET') {
     const files = (await fsp.readdir(path.join(dir, 'trips'))).filter(f => f.endsWith('.json'));
     const out = [];
-    const tombs = url.searchParams.get('tombs') === '1';
-    for (const f of files) { try { const r = JSON.parse(await fsp.readFile(path.join(dir, 'trips', f), 'utf8')); if (tombs || !r.deleted) out.push(r); } catch (e) { } }
+    const tombs = url.searchParams.get('tombs') === '1', lite = url.searchParams.get('lite') === '1';
+    for (const f of files) {
+      const file = path.join(dir, 'trips', f);
+      try {
+        if (lite) { const r = await tripSummary(file); if (r && (tombs || !r.deleted)) out.push(r); continue; }   // the list without the trips themselves; Sync then fetches only what changed
+        const r = JSON.parse(await fsp.readFile(file, 'utf8')); if (tombs || !r.deleted) out.push(r);
+      } catch (e) { }
+    }
     return json(res, 200, out);
   }
   let m = /^\/api\/trips\/([^/]+)$/.exec(p);
@@ -442,8 +458,11 @@ async function api(req, res, url) {
       const key = dir + ':t:' + id, prev = gearLocks.get(key) || Promise.resolve(); let release; const mine = new Promise(r => release = r); gearLocks.set(key, prev.then(() => mine)); await prev;
       try {
         let stored = null; try { stored = JSON.parse(await fsp.readFile(file, 'utf8')); } catch (e) { }
-        const { rec: merged, conflicts } = MERGE.mergeTrip(rec, stored);
+        const keep = rec.data && Array.isArray(rec.data.keep) ? rec.data.keep : null;   // parts the device left out: unchanged since it last synced
+        if (keep && !(stored && stored.data && !stored.deleted)) return json(res, 409, { error: 'send the whole trip', whole: true });
+        const { rec: merged, conflicts, same } = MERGE.mergeTrip(rec, stored);
         await writeAtomic(file, JSON.stringify(merged));
+        if (keep && same) return json(res, 200, { ok: true, same: true, id, updated: merged.updated, pu: merged.data.pu, sb: merged.data.sb, conflicts });   // nothing new for the device: no need to send the trip back
         return json(res, 200, { ok: true, trip: merged, conflicts });
       } finally { release(); }
     }
