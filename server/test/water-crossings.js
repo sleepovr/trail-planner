@@ -73,7 +73,7 @@ const slug = REGION.split('/').pop();
     console.log(`km ${(at / 1000).toFixed(1).padStart(5)}  ${c.how.padEnd(8)} ${c.kind.padEnd(7)} ${c.name || '(no name)'}${c.seasonal ? ' (seasonal)' : ''}  ${c.lat.toFixed(5)}, ${c.lon.toFixed(5)}${c.why ? '   nearest: ' + c.why : ''}`); }
   console.log('\n' + JSON.stringify(counts));
   fs.writeFileSync(path.join(DATA, 'crossings.json'), JSON.stringify({ ...r, route: line.map(p => [+p[0].toFixed(6), +p[1].toFixed(6)]) }));
-  console.log('RESULTJSON ' + JSON.stringify({ list: r.list.map(({ why, ...c }) => c), route: line.map(p => [+p[0].toFixed(5), +p[1].toFixed(5)]) }));
+  fs.writeFileSync(path.join(DATA, 'result.json'), JSON.stringify({ list: r.list.map(({ why, ...c }) => c), route: line.map(p => [+p[0].toFixed(5), +p[1].toFixed(5)]) }));
   if (!r.covered || r.list.length < 5) { console.log('too few crossings: something is wrong'); process.exit(1); }
   process.exit(0);
 })().catch(e => { console.error(e); process.exit(1); });

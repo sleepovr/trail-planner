@@ -33,6 +33,7 @@ jobs:
         run: |
           /usr/bin/time -v node --max-old-space-size=6144 server/test/water-crossings.js /tmp/bc.osm.pbf /tmp/data north-america/canada/british-columbia "West Coast Trail" 2> /tmp/time.txt | tee /tmp/wct.txt
           grep -E "Maximum resident|Elapsed" /tmp/time.txt
+          python3 -c "import sys;d=open('/tmp/data/result.json').read();[print('RJ',str(i).zfill(4),d[i*3000:(i+1)*3000]) for i in range((len(d)+2999)//3000)]"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
