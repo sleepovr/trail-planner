@@ -487,7 +487,7 @@ const layAt=()=>{const r=S.legs.findIndex(l=>l.ret);return r<0?S.legs.length:r};
 const isRest=l=>l&&l.lay&&legLen(l)<30;
 function restLeg(at){const prev=S.legs[at-1],p=prev.track[prev.track.length-1];return{id:Date.now(),name:'Rest day at camp',track:[{...p,t:undefined}],lay:true}}
 /* ---------- water crossings (from the server's map data) ---------- */
-var WHOW={bridge:'Bridge',culvert:'Culvert',cable:'Cable car',ferry:'Ferry',ford:'Ford (wade)',none:'No bridge on the map'},WCOL={bridge:'#1971c2',culvert:'#1971c2',cable:'#1971c2',ferry:'#1971c2',ford:'#e67700',none:'#c92a2a'},WTIMER=null,WBUSY=false;
+var WHOW={bridge:'Bridge',culvert:'Culvert',cable:'Cable car',ferry:'Ferry',ford:'Ford (wade)',none:'No bridge on the map'},WCOL={bridge:'#1971c2',culvert:'#1971c2',cable:'#1971c2',ferry:'#1971c2',ford:'#e67700',none:'#c92a2a'},WTIMER=null,WBUSY=false,WALL=false;
 function trackSig(){const t=S.track,n=t.length;if(n<2)return'';let h=n;for(let i=0;i<n;i+=Math.max(1,Math.floor(n/64)))h=(h*31+Math.round(t[i].lat*1e5)+Math.round(t[i].lon*1e5)*7)%2147483647;return n+':'+h+':'+t[n-1].lat.toFixed(5)+','+t[n-1].lon.toFixed(5)}
 function waterSoon(){clearTimeout(WTIMER);WTIMER=setTimeout(waterCheck,1500)}
 async function waterCheck(){if(WBUSY||!srvOn()||S.track.length<2)return;const sig=trackSig(),id=S.id,w=S.water;
@@ -507,7 +507,8 @@ function drawWater(){const box=$('waterbox');if(!box)return;const w=S.water,on=s
   if(!w.ready){el.innerHTML='<p class="note" style="margin:0">Your server is still getting the map data ready. It checks again later.</p>';return}
   if(!w.covered){el.innerHTML='<p class="note" style="margin:0">Your server\'s map data doesn\'t cover this area.</p>';return}
   const L=waterList();
-  el.innerHTML=(L.length?`<p class="note" style="margin:0 0 6px"><b>${esc(wSum(L))}</b></p>`+L.map((c,k)=>`<button type="button" class="wx" data-wx="${k}"><i style="background:${WCOL[c.how]}"></i><span><b>${esc(wName(c))}</b><small>Day ${c.day+1} · ${fd(c.m)} · ${esc(WHOW[c.how])}${c.seasonal?' · seasonal':''}</small></span></button>`).join(''):'<p class="note" style="margin:0">No rivers or streams cross this route on the map.</p>')
+  const show=WALL?L.map((c,k)=>[c,k]):L.map((c,k)=>[c,k]).filter(([c])=>wRisk(c)),more=L.length-show.length;
+  el.innerHTML=(L.length?`<p class="note" style="margin:0 0 6px"><b>${esc(wSum(L))}</b>${!WALL&&show.length?' · showing the ones to check':''}</p>`+show.map(([c,k])=>`<button type="button" class="wx" data-wx="${k}"><i style="background:${WCOL[c.how]}"></i><span><b>${esc(wName(c))}</b><small>Day ${c.day+1} · ${fd(c.m)} · ${esc(WHOW[c.how])}${c.seasonal?' · seasonal':''}</small></span></button>`).join('')+(more||WALL?`<button type="button" class="x" id="wall" style="margin-top:6px">${WALL?'Show only the ones to check':'Show all '+L.length}</button>`:''):'<p class="note" style="margin:0">No rivers or streams cross this route on the map.</p>')
     +`<p class="note" style="margin:6px 0 0">${w.partial?'Part of the route is outside the map data. ':''}From OpenStreetMap: small creeks can be missing and bridges wash out.</p>`}
 function rebuild(){
   const manual=S.camps.filter(c=>!c.leg);S.track=S.legs.flatMap(l=>l.track);B=new Set();let n=0;const ends=[];
@@ -560,7 +561,7 @@ const stops=()=>{const n=S.track.length-1;const c=[...S.camps].sort((a,b)=>a.idx
 function drawThs(){const el=$('ths'),t=S.track;if(!t.length){el.innerHTML='<p class="note">Load a route first.</p>';return}
   const th=S.th||{},row=(w,lbl,p,ph)=>`<div class="camp"><div class="thm${w==='end'?' sq':''}"></div><div><input class="thn" data-th="${w}" value="${esc(th[w]||'')}" placeholder="${ph}" aria-label="${lbl} name"><div class="co" style="white-space:normal">${lbl} · ${ll(p.lat,p.lon)}${p.ele!=null?' · '+fe(p.ele):''}</div></div><button class="x" data-copy="${p.lat.toFixed(5)}, ${p.lon.toFixed(5)}" aria-label="Copy ${lbl} GPS">Copy GPS</button></div>`;
   el.innerHTML=row('start',isLoop()?'Start and finish':'Start',t[0],'Name, e.g. Mosquito Creek')+(isLoop()?'<p class="note" style="margin:4px 0 0">Loop route: it finishes at the same trailhead.</p>':row('end','Finish',t[t.length-1],'Name, e.g. Bow Lake'))}
-$('water').addEventListener('click',e=>{const b=e.target.closest('[data-wx]');if(!b)return;const c=waterList()[+b.dataset.wx];if(c){setCur(Math.min(c.i+(c.f>.5?1:0),S.track.length-1));$('mapbox').scrollIntoView({behavior:'smooth',block:'center'})}});
+$('water').addEventListener('click',e=>{if(e.target.id==='wall'){WALL=!WALL;drawWater();return}const b=e.target.closest('[data-wx]');if(!b)return;const c=waterList()[+b.dataset.wx];if(c){setCur(Math.min(c.i+(c.f>.5?1:0),S.track.length-1));$('mapbox').scrollIntoView({behavior:'smooth',block:'center'})}});
 $('ths').addEventListener('input',e=>{const w=e.target.dataset.th;if(!w)return;S.th=S.th||{};S.th[w]=e.target.value;save();drawDays();drawMap()});
 $('ths').addEventListener('click',async e=>{const v=e.target.dataset.copy;if(!v)return;try{await navigator.clipboard.writeText(v);toast('Copied '+v)}catch(err){toast(v)}});
 function days(){const s=stops(),hk=[];const sv=S.surf||{};for(let i=0;i<s.length-1;i++)if(s[i+1].idx>s[i].idx||i===s.length-2)hk.push({from:s[i],to:s[i+1],...seg(s[i].idx,Math.max(s[i].idx,s[i+1].idx))});
