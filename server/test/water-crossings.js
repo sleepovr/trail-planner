@@ -22,10 +22,17 @@ const slug = REGION.split('/').pop();
 
   // the route: relation members (ways) in order, joined end to end
   let rel = null; for (const b of blobs(file)) { block(b, { relation(id, tags, m) { if (!rel && tags.name === NAME && /hiking|foot/.test(tags.route || '')) rel = { id, tags, m }; } }); if (rel) break; }
-  if (!rel) { console.log('route relation not found:', NAME); process.exit(1); }
-  const wids = rel.m.filter(x => x.type === 'way').map(x => x.id), want = new Set(wids), wr = new Map();
-  console.log(`relation ${rel.id}: ${wids.length} ways`);
-  for (const b of blobs(file)) block(b, { way(id, tags, refs) { if (want.has(id)) wr.set(id, refs); } });
+  let wids, wr = new Map();
+  if (rel) {
+    wids = rel.m.filter(x => x.type === 'way').map(x => x.id); const want = new Set(wids);
+    console.log(`relation ${rel.id}: ${wids.length} ways`);
+    for (const b of blobs(file)) block(b, { way(id, tags, refs) { if (want.has(id)) wr.set(id, refs); } });
+  } else { // no route relation: the trail's ways by name
+    const nm = NAME.toLowerCase(); wids = [];
+    for (const b of blobs(file)) block(b, { way(id, tags, refs) { if (tags.highway && (tags.name || '').toLowerCase() === nm) { wids.push(id); wr.set(id, refs); } } });
+    console.log(`no route relation; ${wids.length} ways named "${NAME}"`);
+    if (!wids.length) { console.log('trail not found:', NAME); process.exit(1); }
+  }
   const nodes = new Map(); for (const r of wr.values()) for (const n of r) nodes.set(n, null);
   for (const b of blobs(file)) block(b, { node(id, lat, lon) { if (nodes.has(id)) nodes.set(id, [lat, lon]); } });
   const hav = (a, b) => { const R = 6371000, r = x => x * Math.PI / 180, dLa = r(b[0] - a[0]), dLo = r(b[1] - a[1]); const h = Math.sin(dLa / 2) ** 2 + Math.cos(r(a[0])) * Math.cos(r(b[0])) * Math.sin(dLo / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(h)); };
@@ -57,7 +64,7 @@ const slug = REGION.split('/').pop();
     if (best.atEnd) line.push(...p); else line.unshift(...p.reverse());
     used.push((plen(p) / 1000).toFixed(1) + (best.d > 50 ? ' (gap ' + Math.round(best.d) + ' m)' : ''));
   }
-  if (line[0][0] < line[line.length - 1][0]) line.reverse(); // north (Pachena) to south (Gordon River)
+  if (process.env.REVERSE ? line[0][0] > line[line.length - 1][0] : line[0][0] < line[line.length - 1][0]) line.reverse(); // north to south (REVERSE=1: south to north)
   console.log('joined:', used.join(' + '), rest.length ? ' · left out: ' + rest.map(p => (plen(p) / 1000).toFixed(1)).join(', ') : '');
   let km = 0; const cum = [0]; for (let i = 1; i < line.length; i++) { km += hav(line[i - 1], line[i]); cum.push(km); }
   console.log(`route: ${line.length} points, ${(km / 1000).toFixed(1)} km, from ${line[0].map(v => v.toFixed(4))} to ${line[line.length - 1].map(v => v.toFixed(4))}`);

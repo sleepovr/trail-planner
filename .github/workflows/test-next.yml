@@ -11,7 +11,15 @@ permissions:
 jobs:
   water-crossings:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - region: british-columbia
+            trail: West Coast Trail
+          - region: alberta
+            trail: South Boundary Trail
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -22,23 +30,15 @@ jobs:
         run: echo "wk=$(date +%G-%V)" >> "$GITHUB_OUTPUT"
       - uses: actions/cache@v4
         with:
-          path: /tmp/bc.osm.pbf
-          key: bc-pbf-${{ steps.wk.outputs.wk }}
-      - name: Download the BC map extract (Geofabrik)
+          path: /tmp/region.osm.pbf
+          key: ${{ matrix.region }}-pbf-${{ steps.wk.outputs.wk }}
+      - name: Download the ${{ matrix.region }} map extract (Geofabrik)
         run: |
-          [ -s /tmp/bc.osm.pbf ] && { echo 'from cache'; ls -l /tmp/bc.osm.pbf; exit 0; }
-          curl -fSL --retry 6 --retry-delay 20 --retry-all-errors -o /tmp/bc.osm.pbf https://download.geofabrik.de/north-america/canada/british-columbia-latest.osm.pbf
-          ls -l /tmp/bc.osm.pbf
-      - name: West Coast Trail water crossings
+          [ -s /tmp/region.osm.pbf ] && { echo 'from cache'; ls -l /tmp/region.osm.pbf; exit 0; }
+          curl -fSL --retry 6 --retry-delay 20 --retry-all-errors -o /tmp/region.osm.pbf https://download.geofabrik.de/north-america/canada/${{ matrix.region }}-latest.osm.pbf
+          ls -l /tmp/region.osm.pbf
+      - name: ${{ matrix.trail }} water crossings
         run: |
-          /usr/bin/time -v node --max-old-space-size=6144 server/test/water-crossings.js /tmp/bc.osm.pbf /tmp/data north-america/canada/british-columbia "West Coast Trail" 2> /tmp/time.txt | tee /tmp/wct.txt
+          /usr/bin/time -v node --max-old-space-size=6144 server/test/water-crossings.js /tmp/region.osm.pbf /tmp/data north-america/canada/${{ matrix.region }} "${{ matrix.trail }}" 2> /tmp/time.txt | tee /tmp/out.txt
           grep -E "Maximum resident|Elapsed" /tmp/time.txt
           python3 -c "import sys;d=open('/tmp/data/result.json').read();[print('RJ',str(i).zfill(4),d[i*3000:(i+1)*3000]) for i in range((len(d)+2999)//3000)]"
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: water-crossings
-          path: |
-            /tmp/wct.txt
-            /tmp/data/crossings.json
-          retention-days: 7
