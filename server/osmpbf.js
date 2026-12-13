@@ -201,14 +201,18 @@ function writeWater(dir, W, refs, find, la, lo, fords) {
   // how much stream flows into each point: km of mapped rivers and streams upstream (ways are drawn downstream).
   // Node graph over all river/stream/canal nodes; edges follow each way; summed in topological order.
   const nid = la.length, M = (a, b) => { const dy = (la[b] - la[a]) * 0.11054, dx = (lo[b] - lo[a]) * 0.11132 * Math.cos(la[a] / 1e6 * Math.PI / 180); return Math.sqrt(dx * dx + dy * dy); };
+  // a river never flows into a creek: water that came down a river isn't passed on along a stream's edge
+  // (stops a creek drawn the wrong way at its mouth from picking up the whole river above)
   const outN = new Uint32Array(nid + 1), indeg = new Uint32Array(nid);
   for (const [st, cnt, kind] of W) if (kind < 10) { let p = -1; for (let i = 0; i < cnt; i++) { const k = find(refs[st + i]); if (k < 0 || la[k] === 0x7fffffff || k === p) continue; if (p >= 0) { outN[p + 1]++; indeg[k]++; } p = k; } }
   for (let i = 0; i < nid; i++) outN[i + 1] += outN[i];
-  const tgt = new Uint32Array(outN[nid]), fill = outN.slice(0, nid);
-  for (const [st, cnt, kind] of W) if (kind < 10) { let p = -1; for (let i = 0; i < cnt; i++) { const k = find(refs[st + i]); if (k < 0 || la[k] === 0x7fffffff || k === p) continue; if (p >= 0) tgt[fill[p]++] = k; p = k; } }
-  const up = new Float32Array(nid); // metres
+  const tgt = new Uint32Array(outN[nid]), eriv = new Uint8Array(outN[nid]), fill = outN.slice(0, nid);
+  for (const [st, cnt, kind] of W) if (kind < 10) { let p = -1; for (let i = 0; i < cnt; i++) { const k = find(refs[st + i]); if (k < 0 || la[k] === 0x7fffffff || k === p) continue; if (p >= 0) { eriv[fill[p]] = kind === 1 ? 1 : 0; tgt[fill[p]++] = k; } p = k; } }
+  const up = new Float32Array(nid), riv = new Float32Array(nid); // metres upstream; the part of it that came down a river
   let q = []; for (let i = 0; i < nid; i++) if (!indeg[i] && outN[i + 1] > outN[i]) q.push(i);
-  while (q.length) { const nq = []; for (const a of q) for (let e = outN[a]; e < outN[a + 1]; e++) { const b = tgt[e]; up[b] += up[a] + M(a, b); if (--indeg[b] === 0) nq.push(b); } q = nq; }
+  while (q.length) { const nq = []; for (const a of q) for (let e = outN[a]; e < outN[a + 1]; e++) { const b = tgt[e], d = M(a, b);
+    if (eriv[e]) { up[b] += up[a] + d; riv[b] += up[a] + d; } else up[b] += up[a] - riv[a] + d;
+    if (--indeg[b] === 0) nq.push(b); } q = nq; }
   for (const [st, cnt, kind, fl, id, name] of W) {
     const A = [], O = [], U = [];
     for (let i = 0; i < cnt; i++) { const k = find(refs[st + i]); if (k < 0 || la[k] === 0x7fffffff) continue; if (A.length && A[A.length - 1] === la[k] && O[O.length - 1] === lo[k]) continue; A.push(la[k]); O.push(lo[k]); U.push(kind < 10 ? Math.round(up[k] / 100) : 0); }
