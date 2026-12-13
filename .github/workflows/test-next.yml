@@ -17,8 +17,16 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Week number (for the map cache)
+        id: wk
+        run: echo "wk=$(date +%G-%V)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        with:
+          path: /tmp/bc.osm.pbf
+          key: bc-pbf-${{ steps.wk.outputs.wk }}
       - name: Download the BC map extract (Geofabrik)
         run: |
+          [ -s /tmp/bc.osm.pbf ] && { echo 'from cache'; ls -l /tmp/bc.osm.pbf; exit 0; }
           curl -fSL --retry 6 --retry-delay 20 --retry-all-errors -o /tmp/bc.osm.pbf https://download.geofabrik.de/north-america/canada/british-columbia-latest.osm.pbf
           ls -l /tmp/bc.osm.pbf
       - name: West Coast Trail water crossings

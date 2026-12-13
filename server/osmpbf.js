@@ -101,10 +101,12 @@ function classify(t) {
 }
 
 // ---- water: rivers and streams as lines, plus the bridges, fords, culverts and cable cars that cross them ----
-// Kinds: 1 river, 2 stream, 3 canal (flags: 1 seasonal, 2 culvert); 10 bridge, 11 ford way, 12 cable car or aerialway.
+// Kinds: 1 river, 2 stream, 3 canal (flags: 1 seasonal, 2 culvert); 10 bridge, 11 ford way, 12 cable car or aerialway, 13 ferry.
 function waterKind(t) {
   if (t.waterway === 'river') return 1; if (t.waterway === 'stream' || t.waterway === 'brook') return 2; if (t.waterway === 'canal') return 3;
-  if (t.highway && t.bridge && t.bridge !== 'no') return 10;
+  if (t.route === 'ferry') return 13;
+  if ((t.highway || t.railway === 'abandoned') && t.bridge && t.bridge !== 'no') return 10;
+  if (t.man_made === 'bridge') return 10;
   if (t.highway && /^(yes|stepping_stones)$/.test(t.ford || '')) return 11;
   if (t.aerialway && t.aerialway !== 'pylon' && t.aerialway !== 'station') return 12;
   return 0;

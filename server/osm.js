@@ -25,7 +25,7 @@ module.exports = function osm({ DATA, log, UA }) {
   const REGIONS = (process.env.OSM_REGIONS || 'north-america/canada/british-columbia,north-america/canada/alberta,north-america/canada/saskatchewan,north-america/us/washington,north-america/us/idaho,north-america/us/montana').split(',').map(s => s.trim()).filter(Boolean);
   const REFRESH = +(process.env.OSM_REFRESH_DAYS || 30) * 864e5;
   const slug = r => r.split('/').pop();
-  const WATER_V = 1, waterDir = r => path.join(DIR, 'water', slug(r));
+  const WATER_V = 2, waterDir = r => path.join(DIR, 'water', slug(r));
   const waterMeta = r => { try { const m = JSON.parse(fs.readFileSync(path.join(waterDir(r), 'meta.json'), 'utf8')); return m.v === WATER_V ? m : null; } catch (e) { return null; } };
   const st = {}; // region -> {state, got, total, items, built, error}
   const loaded = new Map(); // region -> {bbox, items}
@@ -145,7 +145,7 @@ module.exports = function osm({ DATA, log, UA }) {
   const waterReady = (la, lo) => REGIONS.some(r => { const d = loaded.get(r); return st[r].water && d && d.bbox && la >= d.bbox[0] && lo >= d.bbox[1] && la <= d.bbox[2] && lo <= d.bbox[3]; });
   const KINDS = { 1: 'river', 2: 'stream', 3: 'canal' }, RANK = { 1: 3, 3: 2, 2: 1 };
   // pts: [[lat, lon], ...] along the route. Returns {covered, partial, list:[{i, f, lat, lon, kind, name, how, seasonal}]}
-  function crossings(pts) {
+  function crossings(pts, diag) {
     const P = pts.map(p => [Math.round(p[0] * 1e6), Math.round(p[1] * 1e6)]), N = P.length;
     let inside = 0, checked = 0; for (let i = 0; i < N; i += Math.max(1, Math.floor(N / 200))) { checked++; if (waterReady(P[i][0] / 1e6, P[i][1] / 1e6)) inside++; }
     if (!inside) return { covered: false, partial: false, list: [] };
@@ -182,20 +182,23 @@ module.exports = function osm({ DATA, log, UA }) {
     const list = kept.map(h => {
       const near = []; const cy = Math.floor(h.la / CD), cx = Math.floor(h.lo / CD);
       for (let y = cy - 1; y <= cy + 1; y++) for (let x = cx - 1; x <= cx + 1; x++) near.push(cellRows(y + '_' + x));
-      const dist = r => { let best = 1e9; for (let j = 0; j < r.la.length; j++) {
-        const px = (h.lo - r.lo[j]) * KX, py = (h.la - r.la[j]) * KY;
+      const distTo = (r, qa, qo) => { let best = 1e9; for (let j = 0; j < r.la.length; j++) {
+        const px = (qo - r.lo[j]) * KX, py = (qa - r.la[j]) * KY;
         if (j + 1 < r.la.length) { const dx = (r.lo[j + 1] - r.lo[j]) * KX, dy = (r.la[j + 1] - r.la[j]) * KY, L = dx * dx + dy * dy; const u = L ? Math.max(0, Math.min(1, (px * dx + py * dy) / L)) : 0; best = Math.min(best, Math.hypot(px - u * dx, py - u * dy)); }
-        else best = Math.min(best, Math.hypot(px, py)); } return best; };
+        else best = Math.min(best, Math.hypot(px, py)); } return best; }, dist = r => distTo(r, h.la, h.lo);
       const box = (r, m) => !(r.s > h.la + m / KY || r.n < h.la - m / KY || r.w > h.lo + m / KX || r.e < h.lo - m / KX);
+      // the route's own points within 80 m either side of the crossing (a bridge the trail is on, when the stream is drawn a little off)
+      const rp = []; for (let k = h.i; k >= 0 && h.m - cum[k] <= 80; k--) rp.push(P[k]); for (let k = h.i + 1; k < N && cum[k] - h.m <= 80; k++) rp.push(P[k]);
+      const onRoute = (r, m) => rp.some(q => { if (r.s > q[0] + m / KY || r.n < q[0] - m / KY || r.w > q[1] + m / KX || r.e < q[1] - m / KX) return false; return distTo(r, q[0], q[1]) <= m; });
+      const has = (k, m, mr) => near.some(c => c.w.some(r => r.k === k && ((box(r, m) && dist(r) <= m) || onRoute(r, mr))));
       let how = 'none';
       if (h.r.fl & 2) how = 'culvert';
-      else {
-        const has = (k, m) => near.some(c => c.w.some(r => r.k === k && box(r, m) && dist(r) <= m));
-        if (has(10, 25)) how = 'bridge';
-        else if (has(12, 40)) how = 'cable';
-        else if (has(11, 25) || near.some(c => c.f.some(f => Math.hypot((f[1] - h.lo) * KX, (f[0] - h.la) * KY) <= 40))) how = 'ford';
-      }
-      return { i: h.i, f: Math.round(h.f * 1000) / 1000, lat: h.la / 1e6, lon: h.lo / 1e6, kind: KINDS[h.r.k], name: h.r.name, how, seasonal: !!(h.r.fl & 1) };
+      else if (has(10, 30, 12)) how = 'bridge';
+      else if (has(12, 40, 15)) how = 'cable';
+      else if (has(13, 80, 30)) how = 'ferry';
+      else if (has(11, 25, 12) || near.some(c => c.f.some(f => Math.hypot((f[1] - h.lo) * KX, (f[0] - h.la) * KY) <= 40))) how = 'ford';
+      const why = diag && how === 'none' ? [10, 11, 12, 13].map(k => { let b = 1e9; for (const c of near) for (const r of c.w) if (r.k === k) b = Math.min(b, dist(r)); return b < 1e9 ? { bridge: 'bridge', 11: 'ford', 12: 'cable', 13: 'ferry' }[k === 10 ? 'bridge' : k] + ' ' + Math.round(b) + ' m' : ''; }).filter(Boolean).join(', ') : '';
+      return { ...(why ? { why } : {}), i: h.i, f: Math.round(h.f * 1000) / 1000, lat: h.la / 1e6, lon: h.lo / 1e6, kind: KINDS[h.r.k], name: h.r.name, how, seasonal: !!(h.r.fl & 1) };
     });
     return { covered: true, partial: inside < checked, list };
   }
