@@ -210,9 +210,10 @@ function writeWater(dir, W, refs, find, la, lo, fords) {
   for (const [st, cnt, kind] of W) if (kind < 10) { let p = -1; for (let i = 0; i < cnt; i++) { const k = find(refs[st + i]); if (k < 0 || la[k] === 0x7fffffff || k === p) continue; if (p >= 0) { eriv[fill[p]] = kind === 1 ? 1 : 0; tgt[fill[p]++] = k; } p = k; } }
   const up = new Float32Array(nid), riv = new Float32Array(nid); // metres upstream; the part of it that came down a river
   let q = []; for (let i = 0; i < nid; i++) if (!indeg[i] && outN[i + 1] > outN[i]) q.push(i);
-  while (q.length) { const nq = []; for (const a of q) for (let e = outN[a]; e < outN[a + 1]; e++) { const b = tgt[e], d = M(a, b);
-    if (eriv[e]) { up[b] += up[a] + d; riv[b] += up[a] + d; } else up[b] += up[a] - riv[a] + d;
-    if (--indeg[b] === 0) nq.push(b); } q = nq; }
+  // where a stream splits (braided channels), its water is shared between the channels, so it adds back up to the same when they rejoin
+  while (q.length) { const nq = []; for (const a of q) { const od = outN[a + 1] - outN[a]; for (let e = outN[a]; e < outN[a + 1]; e++) { const b = tgt[e], d = M(a, b);
+    if (eriv[e]) { const w = up[a] / od + d; up[b] += w; riv[b] += w; } else up[b] += (up[a] - riv[a]) / od + d;
+    if (--indeg[b] === 0) nq.push(b); } } q = nq; }
   for (const [st, cnt, kind, fl, id, name] of W) {
     const A = [], O = [], U = [];
     for (let i = 0; i < cnt; i++) { const k = find(refs[st + i]); if (k < 0 || la[k] === 0x7fffffff) continue; if (A.length && A[A.length - 1] === la[k] && O[O.length - 1] === lo[k]) continue; A.push(la[k]); O.push(lo[k]); U.push(kind < 10 ? Math.round(up[k] / 100) : 0); }
