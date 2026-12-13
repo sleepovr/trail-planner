@@ -388,6 +388,15 @@ async function api(req, res, url) {
     return json(res, 200, { results: OSM.search(text, parseFloat(q.get('lat')), parseFloat(q.get('lon'))) });
   }
   if (p === '/api/osm/status') return json(res, 200, OSM.status());
+  if (p === '/api/crossings' && req.method === 'POST') { // water crossings along a route, from the local map data
+    let b; try { b = JSON.parse(await readBody(req) || '{}'); } catch (e) { return json(res, 400, { error: 'Bad request' }); }
+    const pts = Array.isArray(b.pts) ? b.pts : [];
+    if (pts.length < 2 || pts.length > 100000 || !pts.every(q => Array.isArray(q) && Math.abs(q[0]) <= 90 && Math.abs(q[1]) <= 180 && Number.isFinite(q[0]) && Number.isFinite(q[1]))) return json(res, 400, { error: 'Send the route as [[lat, lon], ...]' });
+    if (!OSM.waterReady()) return json(res, 200, { ready: false, covered: false, list: [], note: 'The map data for water crossings is still being prepared on your server. Try again later.' });
+    const t = Date.now(), r = OSM.crossings(pts);
+    if (Date.now() - t > 2000) log('crossings took', Date.now() - t, 'ms for', pts.length, 'points');
+    return json(res, 200, { ready: true, ...r });
+  }
   if (p === '/api/campsites') {
     const q = url.searchParams, v = ['s', 'w', 'n', 'e'].map(k => parseFloat(q.get(k)));
     if (v.some(x => !isFinite(x)) || v[0] > v[2] || v[1] > v[3]) return json(res, 400, { error: 'Send s, w, n, e' });

@@ -1,0 +1,35 @@
+name: Test on next (no build, no release)
+
+on:
+  push:
+    branches: [next]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  water-crossings:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Download the BC map extract (Geofabrik)
+        run: |
+          curl -fSL --retry 6 --retry-delay 20 --retry-all-errors -o /tmp/bc.osm.pbf https://download.geofabrik.de/north-america/canada/british-columbia-latest.osm.pbf
+          ls -l /tmp/bc.osm.pbf
+      - name: West Coast Trail water crossings
+        run: |
+          /usr/bin/time -v node --max-old-space-size=6144 server/test/water-crossings.js /tmp/bc.osm.pbf /tmp/data north-america/canada/british-columbia "West Coast Trail" 2> /tmp/time.txt | tee /tmp/wct.txt
+          grep -E "Maximum resident|Elapsed" /tmp/time.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: water-crossings
+          path: |
+            /tmp/wct.txt
+            /tmp/data/crossings.json
+          retention-days: 7

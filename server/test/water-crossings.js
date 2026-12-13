@@ -1,0 +1,58 @@
+'use strict';
+// Test of water crossings on real map data (run in CI on the branch "next"):
+//   node server/test/water-crossings.js <region.osm.pbf> <data dir> <region path> "<route relation name>"
+// Indexes the extract the way the server does, rebuilds the named hiking route from its OSM relation,
+// and prints every crossing the server would show.
+const fs = require('node:fs'), path = require('node:path');
+const { index, blobs, block } = require('../osmpbf.js');
+const [file, DATA, REGION, NAME] = process.argv.slice(2);
+const slug = REGION.split('/').pop();
+(async () => {
+  let t = Date.now(); const mem = () => Math.round(process.memoryUsage().rss / 1e6) + ' MB';
+  const dir = path.join(DATA, 'osm'); fs.mkdirSync(path.join(dir, 'water'), { recursive: true });
+  const wd = path.join(dir, 'water', slug);
+  const d = index(file, (st, n) => { }, wd + '.part');
+  console.log(`indexed in ${((Date.now() - t) / 1000).toFixed(1)} s, ${d.items.length} places, water ${JSON.stringify(d.water)}, rss ${mem()}`);
+  const water = d.water; delete d.water; d.built = new Date().toISOString(); d.region = REGION;
+  fs.writeFileSync(path.join(dir, slug + '.json'), JSON.stringify(d));
+  fs.rmSync(wd, { recursive: true, force: true }); fs.renameSync(wd + '.part', wd);
+  fs.writeFileSync(path.join(wd, 'meta.json'), JSON.stringify({ v: 1, built: d.built, ...water }));
+  const du = fs.readdirSync(wd).reduce((a, f) => a + fs.statSync(path.join(wd, f)).size, 0);
+  console.log(`water cells on disk: ${(du / 1e6).toFixed(1)} MB in ${fs.readdirSync(wd).length} files`);
+
+  // the route: relation members (ways) in order, joined end to end
+  let rel = null; for (const b of blobs(file)) { block(b, { relation(id, tags, m) { if (!rel && tags.name === NAME && /hiking|foot/.test(tags.route || '')) rel = { id, tags, m }; } }); if (rel) break; }
+  if (!rel) { console.log('route relation not found:', NAME); process.exit(1); }
+  const wids = rel.m.filter(x => x.type === 'way').map(x => x.id), want = new Set(wids), wr = new Map();
+  console.log(`relation ${rel.id}: ${wids.length} ways`);
+  for (const b of blobs(file)) block(b, { way(id, tags, refs) { if (want.has(id)) wr.set(id, refs); } });
+  const nodes = new Map(); for (const r of wr.values()) for (const n of r) nodes.set(n, null);
+  for (const b of blobs(file)) block(b, { node(id, lat, lon) { if (nodes.has(id)) nodes.set(id, [lat, lon]); } });
+  const hav = (a, b) => { const R = 6371000, r = x => x * Math.PI / 180, dLa = r(b[0] - a[0]), dLo = r(b[1] - a[1]); const h = Math.sin(dLa / 2) ** 2 + Math.cos(r(a[0])) * Math.cos(r(b[0])) * Math.sin(dLo / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(h)); };
+  let line = [];
+  for (const id of wids) {
+    const pts = (wr.get(id) || []).map(n => nodes.get(n)).filter(Boolean); if (pts.length < 2) continue;
+    if (!line.length) { line = pts; continue; }
+    const end = line[line.length - 1], st = line[0];
+    const dF = hav(end, pts[0]), dB = hav(end, pts[pts.length - 1]), dSF = hav(st, pts[0]), dSB = hav(st, pts[pts.length - 1]);
+    const m = Math.min(dF, dB, dSF, dSB);
+    if (line.length === pts.length && (m === dSF || m === dSB)) line.reverse(); // first way pointed the wrong way
+    const e2 = line[line.length - 1]; line.push(...(hav(e2, pts[0]) <= hav(e2, pts[pts.length - 1]) ? pts : pts.slice().reverse()));
+  }
+  let km = 0; const cum = [0]; for (let i = 1; i < line.length; i++) { km += hav(line[i - 1], line[i]); cum.push(km); }
+  console.log(`route: ${line.length} points, ${(km / 1000).toFixed(1)} km, from ${line[0].map(v => v.toFixed(4))} to ${line[line.length - 1].map(v => v.toFixed(4))}`);
+
+  process.env.OSM_REGIONS = REGION;
+  const osm = require('../osm.js')({ DATA, log: () => { }, UA: 'test' });
+  await new Promise(r => setTimeout(r, 1500));
+  t = Date.now(); const r = osm.crossings(line);
+  console.log(`crossings in ${Date.now() - t} ms: covered ${r.covered}, partial ${r.partial}, ${r.list.length} found\n`);
+  const counts = {};
+  for (const c of r.list) { counts[c.how] = (counts[c.how] || 0) + 1;
+    const at = cum[c.i] + c.f * (cum[c.i + 1] - cum[c.i]);
+    console.log(`km ${(at / 1000).toFixed(1).padStart(5)}  ${c.how.padEnd(8)} ${c.kind.padEnd(7)} ${c.name || '(no name)'}${c.seasonal ? ' (seasonal)' : ''}  ${c.lat.toFixed(5)}, ${c.lon.toFixed(5)}`); }
+  console.log('\n' + JSON.stringify(counts));
+  fs.writeFileSync(path.join(DATA, 'crossings.json'), JSON.stringify(r, null, 1));
+  if (!r.covered || r.list.length < 5) { console.log('too few crossings: something is wrong'); process.exit(1); }
+  process.exit(0);
+})().catch(e => { console.error(e); process.exit(1); });
