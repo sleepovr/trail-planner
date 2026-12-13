@@ -41,6 +41,7 @@ jobs:
           ls -l /tmp/region.osm.pbf
       - name: ${{ matrix.trail }} water crossings
         run: |
+          set -o pipefail
           /usr/bin/time -v node --max-old-space-size=6144 server/test/water-crossings.js /tmp/region.osm.pbf /tmp/data north-america/canada/${{ matrix.region }} "${{ matrix.trail }}" 2> /tmp/time.txt | tee /tmp/out.txt
           grep -E "Maximum resident|Elapsed" /tmp/time.txt
           [ -s /tmp/data/result.json ] || exit 0

@@ -20,6 +20,7 @@ const slug = REGION.split('/').pop();
   const du = fs.readdirSync(wd).reduce((a, f) => a + fs.statSync(path.join(wd, f)).size, 0);
   console.log(`water cells on disk: ${(du / 1e6).toFixed(1)} MB in ${fs.readdirSync(wd).length} files`);
 
+  const hav = (a, b) => { const R = 6371000, r = x => x * Math.PI / 180, dLa = r(b[0] - a[0]), dLo = r(b[1] - a[1]); const h = Math.sin(dLa / 2) ** 2 + Math.cos(r(a[0])) * Math.cos(r(b[0])) * Math.sin(dLo / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(h)); };
   let line;
   if (/\.json$/.test(NAME)) { // a recorded track instead of a named trail: [[lat, lon], ...]
     if (!fs.existsSync(NAME)) { console.log('track file not here (only on a test branch):', NAME); process.exit(0); }
@@ -40,7 +41,6 @@ const slug = REGION.split('/').pop();
   }
   const nodes = new Map(); for (const r of wr.values()) for (const n of r) nodes.set(n, null);
   for (const b of blobs(file)) block(b, { node(id, lat, lon) { if (nodes.has(id)) nodes.set(id, [lat, lon]); } });
-  const hav = (a, b) => { const R = 6371000, r = x => x * Math.PI / 180, dLa = r(b[0] - a[0]), dLo = r(b[1] - a[1]); const h = Math.sin(dLa / 2) ** 2 + Math.cos(r(a[0])) * Math.cos(r(b[0])) * Math.sin(dLo / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(h)); };
   // join ways end to end; a jump over 1 km starts a new piece, and the longest piece is the trail
   const pieces = []; line = [];
   for (const id of wids) {
