@@ -14,7 +14,7 @@ RUN mkdir -p /app/brouter && cd /tmp && unzip -q brouter.zip \
  && rm -rf /tmp/brouter.zip /tmp/brouter-${BROUTER_VERSION}
 ENV JAVA=/usr/lib/jvm/default-jvm/bin/java
 ADD https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js /app/public/jspdf.umd.min.js
-COPY app/src/main/assets/index.html app/src/main/assets/parks.json /app/public/
+COPY app/src/main/assets/index.html app/src/main/assets/parks.json app/src/main/assets/*.woff2 app/src/main/assets/Barlow-OFL.txt /app/public/
 COPY server/static/ /app/public/
 COPY server/*.js /app/
 # The matching Android app (the build puts it in server/apk/; empty for local builds)

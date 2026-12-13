@@ -9,6 +9,24 @@ permissions:
   contents: read
 
 jobs:
+  image-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the server image and check it serves the page, fonts and compressed files
+        run: |
+          mkdir -p server/apk
+          docker build -q -f server/Dockerfile -t trippin-check . > /dev/null
+          docker run -d --name t -e LOCAL_USER=me@x.com -e OSM_REGIONS= -p 8099:8080 trippin-check
+          for i in $(seq 1 30); do curl -sf localhost:8099/api/health > /dev/null && break; sleep 1; done
+          curl -s -o /dev/null -w "page %{http_code} %{size_download} bytes (gzip)\n" -H "Accept-Encoding: gzip" localhost:8099/
+          T=$(curl -s -D - -o /dev/null localhost:8099/ | grep -i '^etag' | cut -d' ' -f2 | tr -d '\r')
+          curl -s -o /dev/null -w "page again %{http_code}\n" -H "If-None-Match: $T" localhost:8099/
+          for f in Barlow-Regular.woff2 BarlowCondensed-Bold.woff2 jspdf.umd.min.js Barlow-OFL.txt; do curl -s -o /dev/null -w "$f %{http_code} %{size_download}\n" localhost:8099/$f; done
+          curl -sf -X POST -d '{"pts":[[51.6,-116.3],[51.61,-116.31]]}' localhost:8099/api/crossings
+          echo; docker logs t 2>&1 | tail -5
+          curl -sf -o /dev/null localhost:8099/Barlow-Regular.woff2 && curl -sf -o /dev/null localhost:8099/jspdf.umd.min.js
   gauges:
     runs-on: ubuntu-latest
     timeout-minutes: 10
