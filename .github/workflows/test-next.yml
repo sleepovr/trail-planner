@@ -40,6 +40,8 @@ jobs:
           curl -fSL --retry 6 --retry-delay 20 --retry-all-errors -o /tmp/region.osm.pbf https://download.geofabrik.de/north-america/canada/${{ matrix.region }}-latest.osm.pbf
           ls -l /tmp/region.osm.pbf
       - name: ${{ matrix.trail }} water crossings
+        env:
+          WATER_DEBUG: ${{ contains(matrix.trail, 'clearwater') && '51.6298,-116.3286,1.5' || '' }}
         run: |
           set -o pipefail
           /usr/bin/time -v node --max-old-space-size=6144 server/test/water-crossings.js /tmp/region.osm.pbf /tmp/data north-america/canada/${{ matrix.region }} "${{ matrix.trail }}" 2> /tmp/time.txt | tee /tmp/out.txt

@@ -85,6 +85,16 @@ const slug = REGION.split('/').pop();
     const at = cum[c.i] + c.f * (cum[c.i + 1] - cum[c.i]);
     console.log(`km ${(at / 1000).toFixed(1).padStart(5)}  ${c.how.padEnd(8)} ${c.size.padEnd(6)} ${String(c.up).padStart(6)} km  ${c.kind.padEnd(7)} ${c.name || '(no name)'}${c.seasonal ? ' (seasonal)' : ''}  ${c.lat.toFixed(5)}, ${c.lon.toFixed(5)}${c.why ? '   nearest: ' + c.why : ''}`); }
   console.log('\n' + JSON.stringify(counts));
+  if (process.env.WATER_DEBUG) { // the mapped streams near a point: lat,lon,radius km
+    const [la0, lo0, rk] = process.env.WATER_DEBUG.split(',').map(Number), zlib = require('node:zlib');
+    for (const f of fs.readdirSync(wd).filter(f => f.endsWith('.gz'))) {
+      const [y, x] = f.split('.')[0].split('_').map(Number); if (Math.abs(y / 10 - la0) > 0.2 || Math.abs(x / 10 - lo0) > 0.3) continue;
+      const d = JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(wd, f))));
+      for (const r of d.w) { if (r[0] >= 10) continue; const n = (r.length - 5) / 2; let a = r[5], o = r[6]; const P = [[a, o]]; for (let i = 1; i < n; i++) { a += r[5 + i * 2]; o += r[6 + i * 2]; P.push([a, o]); }
+        const near = P.some(p => hav([p[0] / 1e6, p[1] / 1e6], [la0, lo0]) < rk * 1000); if (!near) continue;
+        console.log(`way ${r[2]} k${r[0]} ${r[3] >= 0 ? d.n[r[3]] : '(no name)'} up ${r[4][0] / 10}→${r[4][r[4].length - 1] / 10} km  from ${(P[0][0] / 1e6).toFixed(4)},${(P[0][1] / 1e6).toFixed(4)} to ${(P[n - 1][0] / 1e6).toFixed(4)},${(P[n - 1][1] / 1e6).toFixed(4)}`); }
+    }
+  }
   fs.writeFileSync(path.join(DATA, 'crossings.json'), JSON.stringify({ ...r, route: line.map(p => [+p[0].toFixed(6), +p[1].toFixed(6)]) }));
   fs.writeFileSync(path.join(DATA, 'result.json'), JSON.stringify({ list: r.list.map(({ why, ...c }) => c), route: line.map(p => [+p[0].toFixed(5), +p[1].toFixed(5)]) }));
   if (!r.covered || r.list.length < 5) { console.log('too few crossings: something is wrong'); process.exit(1); }
