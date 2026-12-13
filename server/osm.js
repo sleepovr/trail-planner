@@ -200,7 +200,15 @@ module.exports = function osm({ DATA, log, UA }) {
       const why = diag && how === 'none' ? [10, 11, 12, 13].map(k => { let b = 1e9; for (const c of near) for (const r of c.w) if (r.k === k) b = Math.min(b, dist(r)); return b < 1e9 ? { bridge: 'bridge', 11: 'ford', 12: 'cable', 13: 'ferry' }[k === 10 ? 'bridge' : k] + ' ' + Math.round(b) + ' m' : ''; }).filter(Boolean).join(', ') : '';
       return { ...(why ? { why } : {}), i: h.i, f: Math.round(h.f * 1000) / 1000, lat: h.la / 1e6, lon: h.lo / 1e6, kind: KINDS[h.r.k], name: h.r.name, how, seasonal: !!(h.r.fl & 1) };
     });
-    return { covered: true, partial: inside < checked, list };
+    // a ferry ride passes side streams too: keep one crossing per ferry (the river, or the named one)
+    const out = [];
+    list.forEach((c, k) => {
+      const p = out[out.length - 1];
+      if (p && p.how === 'ferry' && c.how === 'ferry' && kept[k].m - p._m < 1500) { const better = (c.kind === 'river') - (p.kind === 'river') || !!c.name - !!p.name; if (better > 0) out[out.length - 1] = { ...c, _m: p._m }; return; }
+      out.push({ ...c, _m: kept[k].m });
+    });
+    out.forEach(c => delete c._m);
+    return { covered: true, partial: inside < checked, list: out };
   }
   function status() { return { regions: REGIONS.map(r => ({ region: r, ...st[r], got: st[r].got, total: st[r].total })), places: all.length, waterCells: CELLS.size }; }
   return { campsites, search, status, crossings, ready: () => all.length > 0, waterReady: () => REGIONS.some(r => st[r].water), refresh: cycle };
