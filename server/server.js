@@ -7,6 +7,7 @@ const fs = require('node:fs');
 const fsp = require('node:fs/promises');
 const path = require('node:path');
 const crypto = require('node:crypto');
+const zlib = require('node:zlib');
 const dns = require('node:dns').promises;
 const net = require('node:net');
 
@@ -65,20 +66,24 @@ async function verifyAccess(token) {
   if (!claims.email) throw new Error('no email');
   return String(claims.email).toLowerCase();
 }
+const TOKENS = new Map(); // a sign-in token that checked out, remembered for up to 10 minutes (never past its expiry)
 async function whoIs(req) {
   const token = req.headers['cf-access-jwt-assertion'];
-  if (CF_TEAM && token) { try { return await verifyAccess(token); } catch (e) { throw Object.assign(new Error('Sign-in not accepted (' + e.message + '). Reload the page to sign in again.'), { status: 401 }); } }
+  if (CF_TEAM && token) { const c = TOKENS.get(token); if (c && c.until > Date.now()) return c.email;   // already checked (each map tile carries the same sign-in)
+    try { const email = await verifyAccess(token); let exp = Infinity; try { exp = (JSON.parse(Buffer.from(token.split('.')[1], 'base64url')).exp || Infinity) * 1000; } catch (e) { }
+      TOKENS.set(token, { email, until: Math.min(exp, Date.now() + 10 * 6e4) }); if (TOKENS.size > 500) TOKENS.delete(TOKENS.keys().next().value); return email; } catch (e) { throw Object.assign(new Error('Sign-in not accepted (' + e.message + '). Reload the page to sign in again.'), { status: 401 }); } }
   // Requests through the tunnel always carry Cf-Connecting-Ip; only direct home-network requests use LOCAL_USER.
   if (LOCAL_USER && !req.headers['cf-connecting-ip']) return LOCAL_USER;
   throw Object.assign(new Error(CF_TEAM ? 'Sign in through trippin.myrequest.me' : 'No user: set LOCAL_USER for home-network testing, or set up Cloudflare Access'), { status: 401 });
 }
 const userDir = email => path.join(DATA, 'users', crypto.createHash('sha256').update(email).digest('hex').slice(0, 20));
+const READY = new Set();
 async function ensureUser(email) {
-  const d = userDir(email);
+  const d = userDir(email); if (READY.has(d)) return d;
   await fsp.mkdir(path.join(d, 'trips'), { recursive: true });
   const prof = path.join(d, 'profile.json');
   if (!fs.existsSync(prof)) await writeAtomic(prof, JSON.stringify({ email, created: new Date().toISOString() }));
-  return d;
+  READY.add(d); return d;
 }
 // trip list entries without the trip itself, remembered until the file changes
 const SUMMARY = new Map();
@@ -240,8 +245,10 @@ async function tile(z, x, y) {
 }
 
 // ---------- page ----------
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.json': 'application/json', '.png': 'image/png', '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.json': 'application/json', '.png': 'image/png', '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8' };
 let page = null;
+const STATIC = new Map(); // public files kept in memory until they change on disk
+async function staticFile(f, st) { const c = STATIC.get(f); if (c && c.m === st.mtimeMs && c.z === st.size) return c.b; const b = await fsp.readFile(f); STATIC.set(f, { m: st.mtimeMs, z: st.size, b }); return b; }
 function indexHtml() {
   if (!page || process.env.NODE_ENV === 'development') {
     const raw = fs.readFileSync(path.join(PUBLIC, 'index.html'), 'utf8');
@@ -333,8 +340,23 @@ const APK_DIR = process.env.APK_DIR || path.join(__dirname, 'apk');
 function apkFile() { try { const f = fs.readdirSync(APK_DIR).find(n => n.endsWith('.apk')); return f ? path.join(APK_DIR, f) : null; } catch (e) { return null; } }
 
 // ---------- HTTP ----------
+// files: a fingerprint (ETag) so a browser that already has the file gets "304, unchanged" instead of the whole thing,
+// and text squeezed with gzip (made once per file and kept)
+const ZIPPED = new Map();
+function sendFile(req, res, buf, type, cache) {
+  const tag = '"' + crypto.createHash('sha1').update(buf).digest('base64url').slice(0, 20) + '"';
+  const base = { 'Content-Type': type, 'X-Content-Type-Options': 'nosniff', 'Cache-Control': cache, ETag: tag, Vary: 'Accept-Encoding' };
+  if (String(req.headers['if-none-match'] || '').split(/\s*,\s*/).includes(tag)) { res.writeHead(304, base); return res.end(); }
+  if (buf.length > 1024 && /text|json|javascript|svg|manifest/.test(type) && /\bgzip\b/.test(String(req.headers['accept-encoding'] || ''))) {
+    let z = ZIPPED.get(tag); if (!z) { z = zlib.gzipSync(buf, { level: 9 }); ZIPPED.set(tag, z); if (ZIPPED.size > 50) ZIPPED.delete(ZIPPED.keys().next().value); }
+    res.writeHead(200, { ...base, 'Content-Encoding': 'gzip', 'Content-Length': z.length }); return res.end(z);
+  }
+  res.writeHead(200, { ...base, 'Content-Length': buf.length }); res.end(buf);
+}
 function send(res, code, body, type = 'application/json', extra = {}) {
-  const buf = Buffer.isBuffer(body) ? body : Buffer.from(typeof body === 'string' ? body : JSON.stringify(body));
+  let buf = Buffer.isBuffer(body) ? body : Buffer.from(typeof body === 'string' ? body : JSON.stringify(body));
+  // bigger answers (a whole trip, the trip list) go gzipped when the other end takes it; the phone app and browsers do
+  if (buf.length > 8192 && type === 'application/json' && res.req && /\bgzip\b/.test(String(res.req.headers['accept-encoding'] || ''))) { buf = zlib.gzipSync(buf, { level: 6 }); extra = { ...extra, 'Content-Encoding': 'gzip', Vary: 'Accept-Encoding' }; }
   res.writeHead(code, { 'Content-Type': type, 'Content-Length': buf.length, 'X-Content-Type-Options': 'nosniff', ...extra });
   res.end(buf);
 }
@@ -644,10 +666,11 @@ const server = http.createServer(async (req, res) => {
       try { return send(res, 200, await tile(z, x, y), 'image/png', { 'Cache-Control': 'private, max-age=604800' }); }
       catch (e) { tileFail(`${z}/${x}/${y}`, e); return send(res, 503, 'tile unavailable', 'text/plain', { 'Retry-After': '5', 'Cache-Control': 'no-store' }); }
     }
-    if (url.pathname === '/' || url.pathname === '/index.html') return send(res, 200, indexHtml(), TYPES['.html'], { 'Cache-Control': 'no-cache' });
+    if (url.pathname === '/' || url.pathname === '/index.html') return sendFile(req, res, Buffer.from(indexHtml()), TYPES['.html'], 'no-cache');
     const name = path.basename(url.pathname);
     const f = path.join(PUBLIC, name);
-    if (name && fs.existsSync(f) && fs.statSync(f).isFile()) return send(res, 200, await fsp.readFile(f), TYPES[path.extname(name)] || 'application/octet-stream', { 'Cache-Control': 'public, max-age=3600' });
+    let st = null; if (name) try { st = await fsp.stat(f); } catch (e) { }
+    if (st && st.isFile()) { const ext = path.extname(name); return sendFile(req, res, await staticFile(f, st), TYPES[ext] || 'application/octet-stream', ext === '.woff2' ? 'public, max-age=31536000, immutable' : 'public, max-age=3600'); }
     return send(res, 404, 'Not found', 'text/plain');
   } catch (e) {
     if (!e.status) log('error', req.method, url.pathname, e.message);
