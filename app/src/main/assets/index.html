@@ -502,7 +502,8 @@ function waterList(){const w=S.water;if(!w||!w.list||!S.track.length||w.sig!==tr
 function wRisk(c){return c.how==='none'||c.how==='ford'}
 function wName(c){return c.name||(c.kind==='river'?'Unnamed river':c.kind==='canal'?'Canal':'Unnamed creek')}
 function wSum(L){const n=L.length,nb=L.filter(c=>c.how==='none').length,fo=L.filter(c=>c.how==='ford').length;return n+' crossing'+(n===1?'':'s')+(nb?' · '+nb+' with no bridge on the map':'')+(fo?' · '+fo+' ford'+(fo===1?'':'s'):'')}
-function drawWater(){const box=$('waterbox');if(!box)return;const w=S.water,on=srvOn();box.hidden=!S.track.length||!(on||(w&&w.sig===trackSig()));if(box.hidden)return;const el=$('water');
+function drawWater(){const box=$('waterbox');if(!box)return;const w=S.water;let on=false;try{on=srvOn()}catch(e){}   /* called from all() during start-up, before srvOn's consts exist */
+  box.hidden=!S.track.length||!(on||(w&&w.sig===trackSig()));if(box.hidden)return;const el=$('water');
   if(!w||w.sig!==trackSig()){el.innerHTML='<p class="note" style="margin:0">Checking the map…</p>';return}
   if(!w.ready){el.innerHTML='<p class="note" style="margin:0">Your server is still getting the map data ready. It checks again later.</p>';return}
   if(!w.covered){el.innerHTML='<p class="note" style="margin:0">Your server\'s map data doesn\'t cover this area.</p>';return}
@@ -1426,7 +1427,8 @@ function drawMap(){
   h+=`<circle cx="${sx}" cy="${sy}" r="9" fill="#14352d" stroke="#fff" stroke-width="2"/>`+lbl(sx,sy-14,esc(thName('start')));
   if(!isLoop())h+=`<rect x="${ex-8}" y="${ey-8}" width="16" height="16" fill="#14352d" stroke="#fff" stroke-width="2"/>`+lbl(ex,ey+26,esc(thName('end')));
   const RP=realPois(),lab=RP.length<=15;RP.forEach(p=>{const[x,y]=proj.f(p.lat,p.lon);h+=`<rect x="${x-5}" y="${y-5}" width="10" height="10" transform="rotate(45 ${x} ${y})" fill="#fff" stroke="#15201d" stroke-width="2"><title>${esc(p.name)}</title></rect>`+(lab?`<text x="${x+9}" y="${y+4}" font-size="11" fill="var(--ink)" paint-order="stroke" stroke="${halo}" stroke-width="3">${esc(p.name)}</text>`:'')});
-  waterList().forEach(c=>{const[x,y]=proj.f(c.lat,c.lon),r=wRisk(c);h+=`<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${r?6:4.5}" fill="${WCOL[c.how]}" stroke="#fff" stroke-width="2"><title>${esc(wName(c)+' · '+WHOW[c.how])}</title></circle>`});
+  {const close=40075016.686*Math.cos(rad(WLat(view.cy)))/(256*view.k)<25;   /* zoomed out: only the crossings to check */
+  waterList().forEach(c=>{const r=wRisk(c);if(!r&&!close)return;const[x,y]=proj.f(c.lat,c.lon);h+=`<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${r?(close?6:4.5):4.5}" fill="${WCOL[c.how]}" stroke="#fff" stroke-width="2"><title>${esc(wName(c)+' · '+WHOW[c.how])}</title></circle>`})}
   [...S.camps].sort((a,b)=>a.idx-b.idx).forEach((c,i)=>{const[x,y]=proj.f(c.lat,c.lon),[tx,ty]=xy[c.idx];
     if(hav(c,S.track[c.idx])>30)h+=`<line x1="${x}" y1="${y}" x2="${tx}" y2="${ty}" stroke="#15201d" stroke-dasharray="3 3"/>`;
     h+=`<path d="M${x} ${y-15}L${x+13} ${y+8}L${x-13} ${y+8}Z" fill="${COLORS[i%COLORS.length]}" stroke="#fff" stroke-width="2"/><text x="${x}" y="${y+5}" text-anchor="middle" font-size="12" font-weight="700" fill="#fff">${i+1}</text>`});
