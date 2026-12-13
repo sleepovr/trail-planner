@@ -44,7 +44,21 @@ const slug = REGION.split('/').pop();
   pieces.push(line);
   const plen = p => { let d = 0; for (let i = 1; i < p.length; i++) d += hav(p[i - 1], p[i]); return d; };
   console.log('pieces (km):', pieces.map(p => (plen(p) / 1000).toFixed(1)).join(', '));
-  line = pieces.sort((a, b) => plen(b) - plen(a))[0];
+  // start with the longest piece's far end, then keep adding the nearest piece within 3 km (the gaps are beach sections or bits missing from the route)
+  const rest = pieces.slice().sort((a, b) => plen(b) - plen(a)); line = rest.shift().slice(); const used = [(plen(line) / 1000).toFixed(1)];
+  for (;;) {
+    let best = null;
+    for (const [k, p] of rest.entries()) for (const [atEnd, rev] of [[1, 0], [1, 1], [0, 0], [0, 1]]) {
+      const a = atEnd ? line[line.length - 1] : line[0], b = rev ? p[p.length - 1] : p[0], d = hav(a, b);
+      if (!best || d < best.d) best = { d, k, atEnd, rev };
+    }
+    if (!best || best.d > 3000) break;
+    let p = rest.splice(best.k, 1)[0].slice(); if (best.rev) p.reverse();
+    if (best.atEnd) line.push(...p); else line.unshift(...p.reverse());
+    used.push((plen(p) / 1000).toFixed(1) + (best.d > 50 ? ' (gap ' + Math.round(best.d) + ' m)' : ''));
+  }
+  if (line[0][0] < line[line.length - 1][0]) line.reverse(); // north (Pachena) to south (Gordon River)
+  console.log('joined:', used.join(' + '), rest.length ? ' · left out: ' + rest.map(p => (plen(p) / 1000).toFixed(1)).join(', ') : '');
   let km = 0; const cum = [0]; for (let i = 1; i < line.length; i++) { km += hav(line[i - 1], line[i]); cum.push(km); }
   console.log(`route: ${line.length} points, ${(km / 1000).toFixed(1)} km, from ${line[0].map(v => v.toFixed(4))} to ${line[line.length - 1].map(v => v.toFixed(4))}`);
 
