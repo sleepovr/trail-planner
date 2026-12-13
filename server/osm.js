@@ -25,7 +25,7 @@ module.exports = function osm({ DATA, log, UA }) {
   const REGIONS = (process.env.OSM_REGIONS || 'north-america/canada/british-columbia,north-america/canada/alberta,north-america/canada/saskatchewan,north-america/us/washington,north-america/us/idaho,north-america/us/montana').split(',').map(s => s.trim()).filter(Boolean);
   const REFRESH = +(process.env.OSM_REFRESH_DAYS || 30) * 864e5;
   const slug = r => r.split('/').pop();
-  const WATER_V = 2, waterDir = r => path.join(DIR, 'water', slug(r));
+  const WATER_V = 3, waterDir = r => path.join(DIR, 'water', slug(r));
   const waterMeta = r => { try { const m = JSON.parse(fs.readFileSync(path.join(waterDir(r), 'meta.json'), 'utf8')); return m.v === WATER_V ? m : null; } catch (e) { return null; } };
   const st = {}; // region -> {state, got, total, items, built, error}
   const loaded = new Map(); // region -> {bbox, items}
@@ -132,10 +132,10 @@ module.exports = function osm({ DATA, log, UA }) {
       if (!st[r].water) continue;
       let d; try { d = JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(waterDir(r), key + '.json.gz')))); } catch (e) { continue; }
       for (const row of d.w) {
-        const n = (row.length - 4) / 2, la = new Int32Array(n), lo = new Int32Array(n);
-        la[0] = row[4]; lo[0] = row[5]; for (let i = 1; i < n; i++) { la[i] = la[i - 1] + row[4 + i * 2]; lo[i] = lo[i - 1] + row[5 + i * 2]; }
+        const n = (row.length - 5) / 2, la = new Int32Array(n), lo = new Int32Array(n), up = row[4] || null;
+        la[0] = row[5]; lo[0] = row[6]; for (let i = 1; i < n; i++) { la[i] = la[i - 1] + row[5 + i * 2]; lo[i] = lo[i - 1] + row[6 + i * 2]; }
         let s = 9e9, w = 9e9, nn = -9e9, e = -9e9; for (let i = 0; i < n; i++) { if (la[i] < s) s = la[i]; if (la[i] > nn) nn = la[i]; if (lo[i] < w) w = lo[i]; if (lo[i] > e) e = lo[i]; }
-        c.w.push({ k: row[0], fl: row[1], id: row[2], name: row[3] >= 0 ? d.n[row[3]] : '', la, lo, s, w, n: nn, e });
+        c.w.push({ k: row[0], fl: row[1], id: row[2], name: row[3] >= 0 ? d.n[row[3]] : '', la, lo, up, s, w, n: nn, e });
       }
       for (const f of d.f) c.f.push(f);
     }
@@ -143,6 +143,8 @@ module.exports = function osm({ DATA, log, UA }) {
     return c;
   }
   const waterReady = (la, lo) => REGIONS.some(r => { const d = loaded.get(r); return st[r].water && d && d.bbox && la >= d.bbox[0] && lo >= d.bbox[1] && la <= d.bbox[2] && lo <= d.bbox[3]; });
+  // size from km of mapped streams flowing into the crossing (a rough stand-in for how much water)
+  const SIZE_BIG = +process.env.WATER_BIG_KM || 30, SIZE_MID = +process.env.WATER_MID_KM || 5;
   const KINDS = { 1: 'river', 2: 'stream', 3: 'canal' }, RANK = { 1: 3, 3: 2, 2: 1 };
   // pts: [[lat, lon], ...] along the route. Returns {covered, partial, list:[{i, f, lat, lon, kind, name, how, seasonal}]}
   function crossings(pts, diag) {
@@ -164,7 +166,8 @@ module.exports = function osm({ DATA, log, UA }) {
             const den = ux * vy - uy * vx; if (!den) continue;
             const t = (cx * vy - cy * vx) / den, u = (cx * uy - cy * ux) / den;
             if (t < 0 || t >= 1 || u < 0 || u > 1) continue;
-            hits.push({ i, f: t, m: cum[i] + t * (cum[i + 1] - cum[i]), la: a[0] + (b[0] - a[0]) * t, lo: a[1] + (b[1] - a[1]) * t, r });
+            const upKm = r.up ? r.up[j] / 10 + u * Math.hypot(vx, vy) / 1000 : 0;
+            hits.push({ i, f: t, m: cum[i] + t * (cum[i + 1] - cum[i]), la: a[0] + (b[0] - a[0]) * t, lo: a[1] + (b[1] - a[1]) * t, r, up: upKm });
           }
         }
       }
@@ -176,7 +179,7 @@ module.exports = function osm({ DATA, log, UA }) {
       const prev = lastById.get(h.r.id); lastById.set(h.r.id, h.m);
       if (prev != null && h.m - prev < 250) continue;
       const k = kept[kept.length - 1];
-      if (k && h.m - k.m < 30) { if (RANK[h.r.k] > RANK[k.r.k]) kept[kept.length - 1] = h; continue; }
+      if (k && h.m - k.m < 30) { if (RANK[h.r.k] > RANK[k.r.k] || (RANK[h.r.k] === RANK[k.r.k] && h.up > k.up)) kept[kept.length - 1] = h; continue; }
       kept.push(h);
     }
     const list = kept.map(h => {
@@ -198,7 +201,8 @@ module.exports = function osm({ DATA, log, UA }) {
       else if (has(13, 80, 30)) how = 'ferry';
       else if (has(11, 25, 12) || near.some(c => c.f.some(f => Math.hypot((f[1] - h.lo) * KX, (f[0] - h.la) * KY) <= 40))) how = 'ford';
       const why = diag && how === 'none' ? [10, 11, 12, 13].map(k => { let b = 1e9; for (const c of near) for (const r of c.w) if (r.k === k) b = Math.min(b, dist(r)); return b < 1e9 ? { bridge: 'bridge', 11: 'ford', 12: 'cable', 13: 'ferry' }[k === 10 ? 'bridge' : k] + ' ' + Math.round(b) + ' m' : ''; }).filter(Boolean).join(', ') : '';
-      return { ...(why ? { why } : {}), i: h.i, f: Math.round(h.f * 1000) / 1000, lat: h.la / 1e6, lon: h.lo / 1e6, kind: KINDS[h.r.k], name: h.r.name, how, seasonal: !!(h.r.fl & 1) };
+      const up = Math.round(h.up * 10) / 10, size = h.r.k === 1 || up >= SIZE_BIG ? 'big' : up >= SIZE_MID ? 'medium' : 'small';
+      return { ...(why ? { why } : {}), up, size, i: h.i, f: Math.round(h.f * 1000) / 1000, lat: h.la / 1e6, lon: h.lo / 1e6, kind: KINDS[h.r.k], name: h.r.name, how, seasonal: !!(h.r.fl & 1) };
     });
     // a ferry ride passes side streams too: keep one crossing per ferry (the river, or the named one)
     const out = [];

@@ -16,10 +16,15 @@ const slug = REGION.split('/').pop();
   const water = d.water; delete d.water; d.built = new Date().toISOString(); d.region = REGION;
   fs.writeFileSync(path.join(dir, slug + '.json'), JSON.stringify(d));
   fs.rmSync(wd, { recursive: true, force: true }); fs.renameSync(wd + '.part', wd);
-  fs.writeFileSync(path.join(wd, 'meta.json'), JSON.stringify({ v: 2, built: d.built, ...water }));
+  fs.writeFileSync(path.join(wd, 'meta.json'), JSON.stringify({ v: 3, built: d.built, ...water }));
   const du = fs.readdirSync(wd).reduce((a, f) => a + fs.statSync(path.join(wd, f)).size, 0);
   console.log(`water cells on disk: ${(du / 1e6).toFixed(1)} MB in ${fs.readdirSync(wd).length} files`);
 
+  let line;
+  if (/\.json$/.test(NAME)) { // a recorded track instead of a named trail: [[lat, lon], ...]
+    if (!fs.existsSync(NAME)) { console.log('track file not here (only on a test branch):', NAME); process.exit(0); }
+    line = JSON.parse(fs.readFileSync(NAME, 'utf8'));
+  } else {
   // the route: relation members (ways) in order, joined end to end
   let rel = null; for (const b of blobs(file)) { block(b, { relation(id, tags, m) { if (!rel && tags.name === NAME && /hiking|foot/.test(tags.route || '')) rel = { id, tags, m }; } }); if (rel) break; }
   let wids, wr = new Map();
@@ -37,7 +42,7 @@ const slug = REGION.split('/').pop();
   for (const b of blobs(file)) block(b, { node(id, lat, lon) { if (nodes.has(id)) nodes.set(id, [lat, lon]); } });
   const hav = (a, b) => { const R = 6371000, r = x => x * Math.PI / 180, dLa = r(b[0] - a[0]), dLo = r(b[1] - a[1]); const h = Math.sin(dLa / 2) ** 2 + Math.cos(r(a[0])) * Math.cos(r(b[0])) * Math.sin(dLo / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(h)); };
   // join ways end to end; a jump over 1 km starts a new piece, and the longest piece is the trail
-  const pieces = []; let line = [];
+  const pieces = []; line = [];
   for (const id of wids) {
     const pts = (wr.get(id) || []).map(n => nodes.get(n)).filter(Boolean); if (pts.length < 2) continue;
     if (!line.length) { line = pts.slice(); continue; }
@@ -66,6 +71,7 @@ const slug = REGION.split('/').pop();
   }
   if (process.env.REVERSE ? line[0][0] > line[line.length - 1][0] : line[0][0] < line[line.length - 1][0]) line.reverse(); // north to south (REVERSE=1: south to north)
   console.log('joined:', used.join(' + '), rest.length ? ' · left out: ' + rest.map(p => (plen(p) / 1000).toFixed(1)).join(', ') : '');
+  }
   let km = 0; const cum = [0]; for (let i = 1; i < line.length; i++) { km += hav(line[i - 1], line[i]); cum.push(km); }
   console.log(`route: ${line.length} points, ${(km / 1000).toFixed(1)} km, from ${line[0].map(v => v.toFixed(4))} to ${line[line.length - 1].map(v => v.toFixed(4))}`);
 
@@ -77,7 +83,7 @@ const slug = REGION.split('/').pop();
   const counts = {};
   for (const c of r.list) { counts[c.how] = (counts[c.how] || 0) + 1;
     const at = cum[c.i] + c.f * (cum[c.i + 1] - cum[c.i]);
-    console.log(`km ${(at / 1000).toFixed(1).padStart(5)}  ${c.how.padEnd(8)} ${c.kind.padEnd(7)} ${c.name || '(no name)'}${c.seasonal ? ' (seasonal)' : ''}  ${c.lat.toFixed(5)}, ${c.lon.toFixed(5)}${c.why ? '   nearest: ' + c.why : ''}`); }
+    console.log(`km ${(at / 1000).toFixed(1).padStart(5)}  ${c.how.padEnd(8)} ${c.size.padEnd(6)} ${String(c.up).padStart(6)} km  ${c.kind.padEnd(7)} ${c.name || '(no name)'}${c.seasonal ? ' (seasonal)' : ''}  ${c.lat.toFixed(5)}, ${c.lon.toFixed(5)}${c.why ? '   nearest: ' + c.why : ''}`); }
   console.log('\n' + JSON.stringify(counts));
   fs.writeFileSync(path.join(DATA, 'crossings.json'), JSON.stringify({ ...r, route: line.map(p => [+p[0].toFixed(6), +p[1].toFixed(6)]) }));
   fs.writeFileSync(path.join(DATA, 'result.json'), JSON.stringify({ list: r.list.map(({ why, ...c }) => c), route: line.map(p => [+p[0].toFixed(5), +p[1].toFixed(5)]) }));

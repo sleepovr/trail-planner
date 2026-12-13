@@ -190,27 +190,39 @@ function index(file, progress = () => { }, waterOut = null) {
   return { bbox: [s, w, n, e], items: out, ...(water ? { water } : {}) };
 }
 
-// Each cell file: {n: [names], w: [[kind, flags, id, nameIndex, lat0, lon0, dlat, dlon, ...]], f: [[lat, lon]]}
+// Each cell file: {n: [names], w: [[kind, flags, id, nameIndex, ups, lat0, lon0, dlat, dlon, ...]], f: [[lat, lon]]}
+// (ups: per point, tenths of a km of stream upstream; 0 for bridges and the like)
 // (lines are cut into the runs that fall in that cell; coordinates in micro-degrees, deltas after the first point)
 function writeWater(dir, W, refs, find, la, lo, fords) {
   const path = require('node:path');
   fs.rmSync(dir, { recursive: true, force: true }); fs.mkdirSync(dir, { recursive: true });
   const cells = new Map(), cell = k => { let c = cells.get(k); if (!c) cells.set(k, c = { n: [], ni: new Map(), w: [], f: [] }); return c; };
   let lines = 0;
+  // how much stream flows into each point: km of mapped rivers and streams upstream (ways are drawn downstream).
+  // Node graph over all river/stream/canal nodes; edges follow each way; summed in topological order.
+  const nid = la.length, M = (a, b) => { const dy = (la[b] - la[a]) * 0.11054, dx = (lo[b] - lo[a]) * 0.11132 * Math.cos(la[a] / 1e6 * Math.PI / 180); return Math.sqrt(dx * dx + dy * dy); };
+  const outN = new Uint32Array(nid + 1), indeg = new Uint32Array(nid);
+  for (const [st, cnt, kind] of W) if (kind < 10) { let p = -1; for (let i = 0; i < cnt; i++) { const k = find(refs[st + i]); if (k < 0 || la[k] === 0x7fffffff || k === p) continue; if (p >= 0) { outN[p + 1]++; indeg[k]++; } p = k; } }
+  for (let i = 0; i < nid; i++) outN[i + 1] += outN[i];
+  const tgt = new Uint32Array(outN[nid]), fill = outN.slice(0, nid);
+  for (const [st, cnt, kind] of W) if (kind < 10) { let p = -1; for (let i = 0; i < cnt; i++) { const k = find(refs[st + i]); if (k < 0 || la[k] === 0x7fffffff || k === p) continue; if (p >= 0) tgt[fill[p]++] = k; p = k; } }
+  const up = new Float32Array(nid); // metres
+  let q = []; for (let i = 0; i < nid; i++) if (!indeg[i] && outN[i + 1] > outN[i]) q.push(i);
+  while (q.length) { const nq = []; for (const a of q) for (let e = outN[a]; e < outN[a + 1]; e++) { const b = tgt[e]; up[b] += up[a] + M(a, b); if (--indeg[b] === 0) nq.push(b); } q = nq; }
   for (const [st, cnt, kind, fl, id, name] of W) {
-    const A = [], O = [];
-    for (let i = 0; i < cnt; i++) { const k = find(refs[st + i]); if (k < 0 || la[k] === 0x7fffffff) continue; if (A.length && A[A.length - 1] === la[k] && O[O.length - 1] === lo[k]) continue; A.push(la[k]); O.push(lo[k]); }
+    const A = [], O = [], U = [];
+    for (let i = 0; i < cnt; i++) { const k = find(refs[st + i]); if (k < 0 || la[k] === 0x7fffffff) continue; if (A.length && A[A.length - 1] === la[k] && O[O.length - 1] === lo[k]) continue; A.push(la[k]); O.push(lo[k]); U.push(kind < 10 ? Math.round(up[k] / 100) : 0); }
     if (A.length < 2) continue;
     const keep = kind < 10 ? simplify(A, O, 30) : [...A.keys()]; // ~3 m for rivers and streams; bridges kept whole
-    const pa = keep.map(i => A[i]), po = keep.map(i => O[i]);
+    const pa = keep.map(i => A[i]), po = keep.map(i => O[i]), pu = keep.map(i => U[i]);
     const runs = new Map(); // cell -> {last segment, current run}
     for (let i = 0; i + 1 < pa.length; i++) {
       const s0 = Math.floor(Math.min(pa[i], pa[i + 1]) / 1e6 / CELL), s1 = Math.floor(Math.max(pa[i], pa[i + 1]) / 1e6 / CELL);
       const w0 = Math.floor(Math.min(po[i], po[i + 1]) / 1e6 / CELL), w1 = Math.floor(Math.max(po[i], po[i + 1]) / 1e6 / CELL);
       for (let y = s0; y <= s1; y++) for (let x = w0; x <= w1; x++) {
         const key = y + '_' + x; let r = runs.get(key);
-        if (r && r.seg === i - 1) { r.pts.push(pa[i + 1], po[i + 1]); r.seg = i; }
-        else { if (r) flush(key, r); r = { seg: i, pts: [pa[i], po[i], pa[i + 1], po[i + 1]] }; runs.set(key, r); }
+        if (r && r.seg === i - 1) { r.pts.push(pa[i + 1], po[i + 1]); r.up.push(pu[i + 1]); r.seg = i; }
+        else { if (r) flush(key, r); r = { seg: i, pts: [pa[i], po[i], pa[i + 1], po[i + 1]], up: [pu[i], pu[i + 1]] }; runs.set(key, r); }
       }
     }
     for (const [key, r] of runs) flush(key, r);
@@ -218,9 +230,9 @@ function writeWater(dir, W, refs, find, la, lo, fords) {
     function flush(key, r) {
       const c = cell(key); let ni = -1;
       if (name) { ni = c.ni.get(name); if (ni == null) { ni = c.n.length; c.n.push(name); c.ni.set(name, ni); } }
-      const row = [kind, fl, id, ni, r.pts[0], r.pts[1]];
+      const row = [kind, fl, id, ni, kind < 10 ? r.up : 0, r.pts[0], r.pts[1]];
       for (let i = 2; i < r.pts.length; i += 2) row.push(r.pts[i] - r.pts[i - 2], r.pts[i + 1] - r.pts[i - 1]);
-      c.w.push(row); r.pts = [];
+      c.w.push(row); r.pts = []; r.up = [];
     }
   }
   for (const f of fords) cell(cellKey(f[0], f[1])).f.push(f);
