@@ -2000,7 +2000,7 @@ function liteRec(r){const d=r.data||{},pu=d.pu||{},sb=d.sb;if(!sb)return r;const
     else if(k==='safety'){delete o.party;delete o.comms;for(const x of Object.keys(f))if(!DATE_F.includes(x))delete f[x]}
     else delete o[k]}
   o.f=f;o.keep=keep;return{...r,data:o}}
-async function putTrip(r,via){const u='/api/trips/'+encodeURIComponent(r.id),lite=liteRec(r);
+async function putTrip(r,via,whole){const u='/api/trips/'+encodeURIComponent(r.id),lite=whole?r:liteRec(r);   /* whole: the server is too old to fill in left-out parts */
   try{return await via(u,lite)}catch(e){if(lite!==r&&/send the whole trip/.test(String(e&&e.message)))return via(u,r);throw e}}
 /* the server page keeps the trips it has already fetched, and only fetches the ones that changed */
 var TRIPCACHE=new Map();
@@ -2528,13 +2528,13 @@ function drawSync(msg){document.querySelectorAll('.srv').forEach(b=>b.hidden=!sr
   el.innerHTML=`<div class="syncbox"><b>Synced with ${esc(c.base.replace(/^https:\/\//,''))}</b><small style="display:block;color:var(--mut)">Signed in as ${esc(c.email)} · ${esc(msg||(c.last?'last synced '+ago(c.last):'not synced yet'))}</small><div class="btns" style="margin-top:8px"><button class="pri" id="ssync"${syncing?' disabled':''}>Sync now</button><button id="sout">Sign out</button></div></div>`}
 async function syncNow(){const c=SYNC.cfg();if(!c.email||syncing)return;syncing=true;SYNCNOTES=[];drawSync('syncing…');
   try{const remote=await SRV.req('GET','/api/trips?tombs=1&lite=1');   /* the list only; whole trips are fetched below when needed */
-    const whole=async r=>r.data?r:await SRV.req('GET','/api/trips/'+encodeURIComponent(r.id));let local=[];try{local=await LIB.all()}catch(e){}const tombs=SYNC.tombs();
+    const whole=async r=>r.data?r:await SRV.req('GET','/api/trips/'+encodeURIComponent(r.id)),oldSrv=remote.length?!!remote[0].data:true;   /* a server that sends whole trips in the list predates partial saves */let local=[];try{local=await LIB.all()}catch(e){}const tombs=SYNC.tombs();
     const R=new Map(remote.map(r=>[r.id,r])),L=new Map(local.map(r=>[r.id,r]));let up=0,down=0,rm=0;
     for(const id of new Set([...R.keys(),...L.keys(),...Object.keys(tombs)])){const r=R.get(id),l=L.get(id),tb=tombs[id],rt=r?(r.updated||0):0;
       if(l){const lt=l.updated||0,ch=localChanged(l,rt);
         if(r&&r.deleted&&!(ch&&lt>rt)){await LIB.rawDel(id);rm++;if(id===S.id){delete S.id;save();head()}}
         else if(!r||ch){   // send it: the server merges by part and sends back the result
-          const j=await putTrip(l,(u,b)=>SRV.req('PUT',u,b));up++;
+          const j=await putTrip(l,(u,b)=>SRV.req('PUT',u,b),oldSrv);up++;
           if(j&&j.trip&&j.trip.data){await LIB.put(j.trip);if(id===S.id){const o=S.pu;takeMerged(j.trip);if(S.pu===o)S.sb=j.trip.data.sb}}
           else if(j&&j.same){await LIB.put({...l,updated:j.updated,pu:j.pu,data:{...l.data,pu:j.pu,sb:j.sb}});if(id===S.id)S.sb=j.sb}
           syncConflicts(j&&j.conflicts,l.name)}
