@@ -9,6 +9,42 @@ permissions:
   contents: read
 
 jobs:
+  gauges:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: River gauges from Environment Canada for known crossings
+        run: |
+          cd server
+          PUBLIC_DIR=/tmp/pub DATA_DIR=/tmp/gd LOCAL_USER=me@x.com OSM_REGIONS= PORT=8099 node server.js > /tmp/srv.log 2>&1 &
+          mkdir -p /tmp/pub && echo '<!doctype html><title>t</title>' > /tmp/pub/index.html
+          sleep 3
+          cat > /tmp/items.json <<'J'
+          {"items":[
+            {"name":"Bow River","lat":51.6249,"lon":-116.3336},
+            {"name":"Mosquito Creek","lat":51.6298,"lon":-116.3286},
+            {"name":"Brazeau River","lat":52.2380,"lon":-117.0250},
+            {"name":"Southesk River","lat":52.6618,"lon":-116.8827},
+            {"name":"Klanawa River","lat":48.7460,"lon":-124.9900},
+            {"name":"Gordon River","lat":48.5793,"lon":-124.4098},
+            {"name":"Cullite Creek - qawšadt","lat":48.5900,"lon":-124.5300},
+            {"name":"Elk River","lat":50.0,"lon":-114.9}
+          ]}
+          J
+          time curl -s -X POST --data @/tmp/items.json localhost:8099/api/gauges | python3 -c "
+          import json,sys
+          d=json.load(sys.stdin)
+          for g in d['list']:
+              s=g.get('station')
+              if not s: print(g['name'],'-> no gauge',g.get('error','')); continue
+              n=g.get('now') or {}; m=g.get('months') or {}
+              print(g['name'],'->',s['id'],s['name'],s['km'],'km | now flow',n.get('flow'),'level',n.get('level'),'t',n.get('t'),'| Dec',m.get('12'),'| Jul',m.get('7'),'|',g['url'])
+          "
+          cat /tmp/srv.log | tail -5
   water-crossings:
     runs-on: ubuntu-latest
     timeout-minutes: 45
