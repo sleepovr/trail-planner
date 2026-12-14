@@ -1,7 +1,11 @@
-# Trippin' in the Trees v3.261215 (Android)
+# Trippin' in the Trees v3.261216 (Android)
 
 Plan multi-day hikes from your Suunto routes: campsites, daily distance, climbing and time,
 your own pace, and a PDF for your emergency contact.
+
+## 3.261216
+- **Water crossings** (Route tab, when signed in to a server): every river and stream your route crosses, with the day, how far along, and how you cross on the map: Bridge, Culvert, Cable car, Ferry, Ford (wade) or No bridge on the map. Each gets a size (Big, Medium, Small) from how much mapped stream flows into it. The list shows the ones to check first (medium or big with no bridge mapped, or a ford), with Show all. Dots on the trip map and elevation profile, a line on each day, the trail screen and the Trip plan PDF. From OpenStreetMap: small creeks can be missing and bridges wash out.
+- Your server downloads its map regions again once to add rivers and streams; crossings show when that's done.
 
 ## 3.261215
 - **Me → Who's been here** (server owner only): everyone who has used your server, with their last visit, how many days, app or web page, country and first visit. IP addresses aren't kept.
@@ -409,5 +413,5 @@ Map data © OpenStreetMap contributors, SRTM; map style © OpenTopoMap (CC-BY-SA
 ## Updating the planner
 
 The whole planner is one file: `app/src/main/assets/index.html`. Replace it and press Run again.
-Version is set in `app/build.gradle` (`versionName '3.261215'`, `versionCode 3261215`).
+Version is set in `app/build.gradle` (`versionName '3.261216'`, `versionCode 3261216`).
 Scheme: MAJOR.YYMMRR, release count restarts at 01 each month and with each new major version; versionCode = MAJOR × 1,000,000 + YYMMRR. The server image uses the same version.
