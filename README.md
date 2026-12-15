@@ -1,7 +1,10 @@
-# Trippin' in the Trees v3.261216 (Android)
+# Trippin' in the Trees v3.261217 (Android)
 
 Plan multi-day hikes from your Suunto routes: campsites, daily distance, climbing and time,
 your own pace, and a PDF for your emergency contact.
+
+## 3.261217
+- **River gauges** under the bigger water crossings that have a name (Canada): the nearest live gauge on the same river, how much water is flowing now compared with usual for the month, what's usual in the month of your trip, and a Graph link to Environment Canada's page. A gauge is often downstream, so it shows how the river is running, not the depth where you cross. Some gauges stop over winter.
 
 ## 3.261216
 - **Water crossings** (Route tab, when signed in to a server): every river and stream your route crosses, with the day, how far along, and how you cross on the map: Bridge, Culvert, Cable car, Ferry, Ford (wade) or No bridge on the map. Each gets a size (Big, Medium, Small) from how much mapped stream flows into it. The list shows the ones to check first (medium or big with no bridge mapped, or a ford), with Show all. Dots on the trip map and elevation profile, a line on each day, the trail screen and the Trip plan PDF. From OpenStreetMap: small creeks can be missing and bridges wash out.
@@ -413,5 +416,5 @@ Map data © OpenStreetMap contributors, SRTM; map style © OpenTopoMap (CC-BY-SA
 ## Updating the planner
 
 The whole planner is one file: `app/src/main/assets/index.html`. Replace it and press Run again.
-Version is set in `app/build.gradle` (`versionName '3.261216'`, `versionCode 3261216`).
+Version is set in `app/build.gradle` (`versionName '3.261217'`, `versionCode 3261217`).
 Scheme: MAJOR.YYMMRR, release count restarts at 01 each month and with each new major version; versionCode = MAJOR × 1,000,000 + YYMMRR. The server image uses the same version.
