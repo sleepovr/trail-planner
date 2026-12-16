@@ -1,7 +1,13 @@
-# Trippin' in the Trees v3.261217 (Android)
+# Trippin' in the Trees v3.261218 (Android)
 
 Plan multi-day hikes from your Suunto routes: campsites, daily distance, climbing and time,
 your own pace, and a PDF for your emergency contact.
+
+## 3.261218
+- **Faster everywhere.** GPS tracks keep only the points needed to hold the trail's shape and climbs to within 2 m (about a tenth of what a watch records). New imports are lightened as they come in; each older trip is lightened once, the first time it's opened. Distances come out about 1–2% shorter, because GPS wobble is gone; camps, points of interest and turnarounds stay on the trail.
+- Typing in a trip no longer re-saves the whole trip on every key; opening the app with a big trip is about twice as fast.
+- Sync sends and fetches only what changed: a quiet sync moves no trips, and a typed note sends a few hundred bytes instead of the whole trip. Update the phone app too (Me → Check for update).
+- The fonts come with the app (no call to Google when it opens), the PDF library loads the first time you make a PDF, and the server answers repeat page opens with "unchanged" and compresses what it sends.
 
 ## 3.261217
 - **River gauges** under the bigger water crossings that have a name (Canada): the nearest live gauge on the same river, how much water is flowing now compared with usual for the month, what's usual in the month of your trip, and a Graph link to Environment Canada's page. A gauge is often downstream, so it shows how the river is running, not the depth where you cross. Some gauges stop over winter.
@@ -416,5 +422,5 @@ Map data © OpenStreetMap contributors, SRTM; map style © OpenTopoMap (CC-BY-SA
 ## Updating the planner
 
 The whole planner is one file: `app/src/main/assets/index.html`. Replace it and press Run again.
-Version is set in `app/build.gradle` (`versionName '3.261217'`, `versionCode 3261217`).
+Version is set in `app/build.gradle` (`versionName '3.261218'`, `versionCode 3261218`).
 Scheme: MAJOR.YYMMRR, release count restarts at 01 each month and with each new major version; versionCode = MAJOR × 1,000,000 + YYMMRR. The server image uses the same version.
